@@ -238,11 +238,26 @@ export class Ctx {
       const rs = this.r(id);
       if (!(rs.id === "mimic" || rs.extra === "mimic")) continue;
       const cands = this.mimicCandidates(id);
+      // Ask whenever a tie forms or the group of tied leaders changes, even if the current copy is still among them.
+      const setKey = cands.slice().sort().join(",");
+      const askedFor = this.mem<string>(id, "mimic:tie");
       let next: RacerId | null = null;
-      if (rs.copyOf && cands.includes(rs.copyOf)) next = rs.copyOf;
+      if (cands.length > 1 && askedFor !== setKey) {
+        this.setMem(id, "mimic:tie", setKey);
+        const ordered = rs.copyOf && cands.includes(rs.copyOf) ? [rs.copyOf, ...cands.filter((c) => c !== rs.copyOf)] : cands;
+        next = this.ask(this.r(id).owner, {
+          racer: id,
+          tag: "mimic",
+          prompt: `${this.name(id)}: the lead is tied. Whose power do you copy?`,
+          options: ordered.map((o) => {
+            const d = RACERS[this.primaryPower(o)!];
+            return { id: o, label: `${RACERS[o].emoji} ${this.name(o)}: ${d.power}${o === rs.copyOf ? " (current)" : ""}` };
+          }),
+        });
+      } else if (rs.copyOf && cands.includes(rs.copyOf)) next = rs.copyOf;
       else if (cands.length === 1) next = cands[0];
-      else if (cands.length > 1)
-        next = this.chooseRacer(id, "mimic", `${this.name(id)}: the lead is tied. Whose power do you copy?`, cands);
+      else if (cands.length > 1) next = cands[0];
+      if (cands.length <= 1) this.setMem(id, "mimic:tie", undefined);
       if (next !== (rs.copyOf ?? null)) {
         rs.copyOf = next;
         if (next)

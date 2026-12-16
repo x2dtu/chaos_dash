@@ -121,6 +121,17 @@ test("Mimic: picks when the lead is tied", () => {
   assert.equal(sb.r("mimic").copyOf, "sludge");
   assert.equal(sb.pos("mimic"), 1, "2 − 1 from the real Sludge; Mimic's copy only slows others");
 });
+test("Mimic: asked again when a racer ties the leader it's already copying", () => {
+  // Mimic copies Dash (sole leader at 10). Echo then moves onto 10: Mimic must be asked to pick.
+  const sb = new Sandbox(["mimic", { id: "dash", pos: 10 }, { id: "echo", pos: 7 }]).dice(3).answer("roll", "echo");
+  sb.s.race!.racers.mimic.copyOf = "dash";
+  sb.turn("echo");
+  assert.equal(sb.pos("echo"), 10);
+  const asks = sb.asked.filter((p) => p.tag === "mimic");
+  assert.equal(asks.length, 1, "prompted once for the new tie");
+  assert.deepEqual(asks[0].options.map((o) => o.id), ["dash", "echo"], "current copy listed first");
+  assert.equal(sb.r("mimic").copyOf, "echo");
+});
 test("Lucky Lou: anyone may reroll once; Lou moves 1 when another does", () => {
   const sb = new Sandbox(["lou", { id: "echo", pos: 10 }]).dice(1, 3).answer("roll", "reroll:lou:lou");
   sb.turn("echo");
