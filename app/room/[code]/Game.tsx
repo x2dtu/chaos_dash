@@ -684,7 +684,7 @@ function Center({
           p.player === g.you ? (
             <div className={`ask ${p.tag === "roll" ? "roll" : ""}`}>
               <div className="ask-text">{p.prompt}</div>
-              <div className="ask-body">
+              <ScrollBody>
                 <div className="ask-options">
                   {p.options.map((o) => (
                     <button key={o.id} className={o.id === "roll" ? "primary big-roll" : ""} onClick={() => send({ type: "answer", option: o.id })}>
@@ -694,7 +694,7 @@ function Center({
                 </div>
                 <RollNotes hints={hints} />
                 {afkLeft !== null && afkLeft <= 30 && <div className="muted small">Auto-choosing in {afkLeft}s</div>}
-              </div>
+              </ScrollBody>
             </div>
           ) : (
             <div className="ask waiting">
@@ -702,9 +702,9 @@ function Center({
                 Waiting for {g.players[p.player].name}: {p.prompt}
               </div>
               {hints.rollNotes.length > 0 && (
-                <div className="ask-body">
+                <ScrollBody>
                   <RollNotes hints={hints} />
-                </div>
+                </ScrollBody>
               )}
             </div>
           )
@@ -769,10 +769,57 @@ function PowerCallout({ entry, race }: { entry: LogEntry; race: RaceState }) {
           {copied && <span className="muted small"> (from {def.name})</span>}
         </div>
       </div>
-      <div className="ask-body">
+      <ScrollBody>
         <div className="callout-text">{text}</div>
         <div className="callout-rule">{def.text}</div>
+      </ScrollBody>
+    </div>
+  );
+}
+
+/**
+ * The scrolling part of a prompt/callout box (below its title). The scrollbar is hidden, so when there's more
+ * to see the edges fade and a small "more" pill appears; clicking it scrolls down.
+ */
+function ScrollBody({ children }: { children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState({ up: false, down: false });
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const update = () => {
+      const up = el.scrollTop > 2;
+      const down = el.scrollTop + el.clientHeight < el.scrollHeight - 2;
+      setMore((m) => (m.up === up && m.down === down ? m : { up, down }));
+    };
+    update();
+    el.addEventListener("scroll", update, { passive: true });
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    for (const c of Array.from(el.children)) ro.observe(c);
+    return () => {
+      el.removeEventListener("scroll", update);
+      ro.disconnect();
+    };
+  });
+  return (
+    <div className="ask-body-wrap">
+      <div ref={ref} className={`ask-body ${more.up ? "fade-top" : ""} ${more.down ? "fade-bottom" : ""}`}>
+        {children}
       </div>
+      {more.down && (
+        <button
+          type="button"
+          className="scroll-more"
+          aria-label="Scroll for more"
+          onClick={(e) => {
+            e.stopPropagation();
+            ref.current?.scrollBy({ top: Math.max(40, (ref.current.clientHeight ?? 80) * 0.8), behavior: "smooth" });
+          }}
+        >
+          ▾ more
+        </button>
+      )}
     </div>
   );
 }

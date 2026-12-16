@@ -286,3 +286,12 @@ label.check { flex-direction: row; align-items: center; gap: 8px; color: var(--t
 .intro-power b { color: var(--accent); }
 .intro-skip { font-size: 0.8rem; margin-top: 4px; }
 @media (max-width: 640px) { .intro-title { font-size: 1.4rem; } .intro-lineup { grid-template-columns: repeat(2, 1fr); gap: 10px; } .intro-power { font-size: 0.7rem; } .intro-racer .token { width: 48px; height: 48px; font-size: 1.6rem; } }
+/* scroll cue for prompt/callout boxes: edge fades + a "more" pill (the scrollbar itself stays hidden) */
+.ask-body-wrap { position: relative; display: flex; flex-direction: column; min-height: 0; }
+.ask-body.fade-bottom { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 26px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 26px), transparent); }
+.ask-body.fade-top { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 18px); mask-image: linear-gradient(to bottom, transparent, #000 18px); }
+.ask-body.fade-top.fade-bottom { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 18px, #000 calc(100% - 26px), transparent); mask-image: linear-gradient(to bottom, transparent, #000 18px, #000 calc(100% - 26px), transparent); }
+.scroll-more { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); font-size: 0.7rem; font-weight: 700; line-height: 1; padding: 3px 9px; border-radius: 999px; background: var(--panel2); color: var(--accent); border: 1px solid var(--accent); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5); cursor: pointer; animation: moreBob 1.6s ease-in-out infinite; z-index: 1; }
+.scroll-more:hover { background: #3a2a1d; }
+@keyframes moreBob { 0%, 100% { transform: translate(-50%, 0); } 50% { transform: translate(-50%, 3px); } }
+@media (prefers-reduced-motion: reduce) { .scroll-more { animation: none; } }
