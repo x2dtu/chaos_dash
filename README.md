@@ -22,9 +22,10 @@ npm run simulate 1000                    # AI-only matches: no illegal actions, 
 npx next build                           # production build
 npm start & npm run e2e -- http://127.0.0.1:3000   # 3 socket clients + 1 AI play a full match
 npm run e2e:standin -- http://127.0.0.1:3000       # a player drops, the AI stands in, they rejoin; then a rematch
+npm run ui-test -- http://127.0.0.1:3000           # real browser (your installed Chrome): plays a match, checks the screens
 ```
 
-The e2e run checks that secret picks stay hidden until everyone has chosen, that server-only state (RNG, replay snapshots) never reaches clients, that guests can't start the game, and that the match ends.
+The e2e run checks that secret picks stay hidden until everyone has chosen, that server-only state (RNG, replay snapshots) never reaches clients, that guests can't start the game, and that the match ends. The UI test drives Google Chrome through a whole match as the host and checks the lobby layout, the Slow AI toggle, the board (every space, arrow directions), a power callout (player-colored outline, fixed title with a scrolling body), the final screen's Rematch button, and the home page on a phone-sized screen. It fails on any browser console error. Screenshots land in `ui-test-output/` (git-ignored); add `--headed` to watch it, or set `CHROME_PATH` to use another Chrome/Chromium.
 
 ## Architecture
 

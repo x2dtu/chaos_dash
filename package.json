@@ -13,7 +13,8 @@
     "e2e": "tsx scripts/e2e.ts",
     "test": "tsx scripts/test.ts",
     "typecheck": "tsc --noEmit",
-    "e2e:standin": "tsx scripts/e2e-standin.ts"
+    "e2e:standin": "tsx scripts/e2e-standin.ts",
+    "ui-test": "tsx scripts/ui-test.ts"
   },
   "dependencies": {
     "next": "^16.4.6",
@@ -27,6 +28,7 @@
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "playwright-core": "^1.66.0",
     "typescript": "^7.0.2"
   }
 }
