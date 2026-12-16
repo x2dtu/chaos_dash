@@ -12,7 +12,8 @@
     "simulate": "tsx scripts/simulate.ts",
     "e2e": "tsx scripts/e2e.ts",
     "test": "tsx scripts/test.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "e2e:standin": "tsx scripts/e2e-standin.ts"
   },
   "dependencies": {
     "next": "^16.4.6",

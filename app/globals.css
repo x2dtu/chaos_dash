@@ -236,3 +236,4 @@ label.check { flex-direction: row; align-items: center; gap: 8px; color: var(--t
 .ask.waiting .ask-text { font-weight: 400; color: var(--muted); }
 .tall .center-inner { height: auto; }
 .tall .prompt { max-height: none; }
+.stand-in { font-size: 0.78rem; padding: 0 4px; color: var(--accent); }

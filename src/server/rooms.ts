@@ -10,6 +10,8 @@ interface Seat {
   name: string;
   /** Secret per-browser-tab session id for humans; never sent to other clients. */
   token?: string;
+  /** A human seat temporarily played by the AI (the player disconnected). Cleared when they rejoin. */
+  standIn?: boolean;
 }
 
 interface Room {
@@ -244,11 +246,31 @@ export function registerRooms(io: Server) {
           room.seats.push({ kind: "human", name: cleanName(msg.name), token });
         }
       }
+      // A player whose seat an AI was filling in for takes it back.
+      const gi = room.gameSeats.findIndex((s) => s.token === token && s.standIn);
+      if (gi >= 0 && room.game) {
+        room.gameSeats[gi].standIn = false;
+        room.game.players[gi].kind = "human";
+      }
       if (socket.data.code && socket.data.code !== code) await socket.leave(socket.data.code);
       socket.data.code = code;
       socket.data.token = token;
       await socket.join(code);
       reply(ack, { ok: true });
+      void broadcast(room);
+    });
+
+    // Host: let the AI play for a disconnected player until they come back.
+    socket.on("room:standIn", async (seat: unknown) => {
+      const room = current();
+      if (!room || !isHost(room) || !room.game || !running(room.game) || !Number.isInteger(seat)) return;
+      const idx = seat as number;
+      const s = room.gameSeats[idx];
+      if (!s || s.kind !== "human" || s.standIn || s.token === room.hostToken) return;
+      const online = new Set((await roomSockets(room.code)).map((x) => x.data.token as string));
+      if (s.token && online.has(s.token)) return; // only for players who are actually gone
+      s.standIn = true;
+      room.game.players[idx].kind = "ai";
       void broadcast(room);
     });
 

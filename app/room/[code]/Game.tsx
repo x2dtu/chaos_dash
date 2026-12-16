@@ -73,7 +73,7 @@ export default function Game({ update }: { update: RoomUpdate }) {
           </button>
         )}
       </header>
-      <Scoreboard g={g} shown={pb.shown} />
+      <Scoreboard g={g} shown={pb.shown} lobby={update.lobby} />
       {error && <p className="error">{error}</p>}
       {g.phase === "draft" && <Draft g={g} send={send} />}
       {g.phase === "pick" && <Pick g={g} send={send} />}
@@ -98,7 +98,7 @@ function PaceToggle({ slow, isHost }: { slow: boolean; isHost: boolean }) {
   );
 }
 
-function Scoreboard({ g, shown }: { g: MatchView; shown: number }) {
+function Scoreboard({ g, shown, lobby }: { g: MatchView; shown: number; lobby: RoomUpdate["lobby"] }) {
   // Scores catch up as log entries play, so the board never spoils what's about to happen.
   const unplayed = g.players.map((_, i) => g.log.filter((l) => l.i > shown && l.points?.player === i).reduce((a, l) => a + l.points!.n, 0));
   const lastShown = [...g.log].reverse().find((l) => l.i <= shown);
@@ -107,6 +107,10 @@ function Scoreboard({ g, shown }: { g: MatchView; shown: number }) {
     <div className="scoreboard">
       {g.players.map((p, i) => {
         const racer = g.race && (g.phase === "race" || g.phase === "results") ? Object.values(g.race.racers).find((r) => r.owner === i) : null;
+        const seat = lobby.seats[i];
+        const human = seat?.kind === "human";
+        const standIn = human && p.kind === "ai";
+        const offline = human && !seat.connected && !standIn;
         return (
           <div key={i} className={`score ${g.acting.includes(i) ? "acting" : ""} ${g.winners.includes(i) ? "winner" : ""}`} style={{ borderColor: playerColor(i) }}>
             <span className="dot" style={{ background: playerColor(i) }} />
@@ -123,6 +127,17 @@ function Scoreboard({ g, shown }: { g: MatchView; shown: number }) {
               </span>
             )}
             {g.acting.includes(i) && <span className="thinking">⏳</span>}
+            {standIn && (
+              <span className="tag dim" title={`${p.name} is offline; an AI is playing for them until they come back`}>
+                AI filling in
+              </span>
+            )}
+            {offline && <span className="tag dim">offline</span>}
+            {offline && lobby.isHost && g.phase !== "done" && !seat.isHost && (
+              <button className="link stand-in" title={`Let an AI play for ${p.name} until they come back`} onClick={() => getSocket().emit("room:standIn", i)}>
+                🤖 Let AI play
+              </button>
+            )}
           </div>
         );
       })}

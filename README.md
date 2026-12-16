@@ -21,6 +21,7 @@ npm test                                 # rules unit tests with scripted dice (
 npm run simulate 1000                    # AI-only matches: no illegal actions, races end, per-racer win rates
 npx next build                           # production build
 npm start & npm run e2e -- http://127.0.0.1:3000   # 3 socket clients + 1 AI play a full match
+npm run e2e:standin -- http://127.0.0.1:3000       # a player drops, the AI stands in, they rejoin
 ```
 
 The e2e run checks that secret picks stay hidden until everyone has chosen, that server-only state (RNG, replay snapshots) never reaches clients, that guests can't start the game, and that the match ends.
@@ -80,6 +81,7 @@ Rules the spec left open, decided here (easy to change):
 - **No racer can still finish:** if two full rounds pass with nobody changing space (e.g. Dash alone on the track, always alone in the lead), the race ends. Hard caps: 250 turns per race, 3000 events per turn.
 - **Race 2 pick:** with 2 racers each, the race 2 racer is forced, so it is picked automatically.
 - **AFK:** a human who doesn't act within 60 seconds gets the AI's choice.
+- **Stand-in AI:** mid-game, the host can press "🤖 Let AI play" on an offline player's scoreboard chip. The AI plays that seat until the player rejoins from the same browser tab, when they take it back automatically. Only offline, non-host players can be stood in for.
 - **Slow AI (room setting, on by default):** AI players pause longer before acting and moves animate 1.5× slower. Only the host can toggle it, in the lobby or mid-game; everyone sees whether it's on.
 
 ## Deploy (Render free tier)
