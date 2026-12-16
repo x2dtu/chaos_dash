@@ -238,3 +238,6 @@ label.check { flex-direction: row; align-items: center; gap: 8px; color: var(--t
 .tall .prompt { max-height: none; }
 .stand-in { font-size: 0.78rem; padding: 0 4px; color: var(--accent); }
 .done-actions { flex-wrap: wrap; gap: 10px; }
+.racer-img { object-fit: contain; border-radius: 50%; vertical-align: middle; pointer-events: none; }
+.inline-icon { display: inline-flex; align-items: center; width: 1.2em; height: 1.2em; }
+.inline-icon .racer-img, .team .racer-img, .snake-chip .racer-img, .borrowed .racer-img { width: 1.15em !important; height: 1.15em !important; }

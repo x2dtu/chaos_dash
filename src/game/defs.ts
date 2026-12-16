@@ -55,6 +55,11 @@ export interface RacerDef extends PowerHooks {
   id: RacerId;
   name: string;
   emoji: string;
+  /**
+   * Optional art: a path under /public (e.g. "/racers/brewster.png") or a full URL. When set, it replaces the
+   * emoji everywhere the racer is drawn; the emoji is still used in text and if the image fails to load.
+   */
+  image?: string;
   color: string;
   power: string;
   text: string;

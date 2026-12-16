@@ -49,6 +49,7 @@ app/room/[code]/Game.tsx   Draft, pick, race board (step-by-step playback), resu
 ## Stage 2: adding racers and tracks
 
 - **Racer:** copy any file in `src/game/racers/`, give it a new `id`, name, emoji, color, power text and hooks (see `PowerHooks` in `defs.ts`), then add one import and one array entry in `racers/index.ts`. No engine edits.
+- **Art (optional):** drop an image in `public/racers/` and set `image: "/racers/<file>"` on the racer. It replaces the emoji on tokens, cards, the scoreboard and callouts; the emoji stays in text and is the fallback if the image fails to load. See `public/racers/README.md`.
 - **On-screen hints (optional):** a racer can add `boardMarks` (icons on spaces, like Boulder's blocked space), `badges` (icons on tokens, like Oracle's pick) and `rollNotes` (lines shown at the roll prompt, like "1: Wiggles cancels your move"). They're read-only and computed on the client (`src/game/hints.ts`). Main-move modifiers are previewed automatically from `mainMoveModifier`.
 - **Track:** add a data file like `tracks/fernGully.ts` (`length`, `corners`, `spaces`) and list it in `tracks/index.ts`. The board layout is computed from the corners. A new space feature (portal, warp...) is one entry in `tracks/features.ts` with an `onStop` hook.
 - **Test it:** `new Sandbox([{ id: "myRacer", pos: 3 }, "echo"]).dice(4).answer("yes").turn("myRacer")`, then assert `sb.pos(...)`. `echo` makes a good power-less filler in race 1.

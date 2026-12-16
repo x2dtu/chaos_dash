@@ -8,7 +8,7 @@ import { computeHints, type Hints } from "../../../src/game/hints";
 import { calloutMs, isRepeatCallout } from "../../../src/game/pacing";
 import type { Action, LogEntry, MatchView, RaceState } from "../../../src/game/types";
 import type { RoomUpdate } from "../../../src/server/protocol";
-import { Die, playerColor, RacerCard, racerTitle, Token } from "./ui";
+import { Die, playerColor, RacerCard, RacerIcon, racerTitle, Token } from "./ui";
 
 async function act(action: Action): Promise<string | null> {
   const res = await emitAck("game:action", action);
@@ -118,7 +118,11 @@ function Scoreboard({ g, shown, lobby }: { g: MatchView; shown: number; lobby: R
               {p.kind === "ai" ? "🤖" : "🧑"} {p.name}
               {i === g.you && " (you)"}
             </span>
-            {racer && <span title={racerTitle(racer.id, racer.extra)}>{RACERS[racer.id].emoji}</span>}
+            {racer && (
+              <span className="inline-icon" title={racerTitle(racer.id, racer.extra)}>
+                <RacerIcon id={racer.id} />
+              </span>
+            )}
             <b className="pts">{g.scores[i] - unplayed[i]}</b>
             {flash && flash.player === i && (
               <span key={lastShown!.i} className={`pts-flash ${flash.n < 0 ? "neg" : ""}`}>
@@ -253,7 +257,7 @@ function Teams({ g }: { g: MatchView }) {
           <b>{p.name}</b>
           {g.draft.hands[i].map((id) => (
             <span key={id} className={g.used[i].includes(id) ? "used" : ""} title={racerTitle(id)}>
-              {RACERS[id].emoji} {RACERS[id].name}
+              <RacerIcon id={id} /> {RACERS[id].name}
             </span>
           ))}
         </div>
@@ -623,7 +627,7 @@ function TurnOrder({ g, race }: { g: MatchView; race: RaceState }) {
         return (
           <span key={p} className={`snake-chip ${race.current === r.id ? "now" : ""} ${r.status !== "track" ? "done" : ""}`} style={{ borderColor: playerColor(p) }}>
             {k > 0 && "→ "}
-            {RACERS[r.id].emoji} {RACERS[r.id].name}
+            <RacerIcon id={r.id} /> {RACERS[r.id].name}
           </span>
         );
       })}
@@ -727,11 +731,11 @@ function Lineup({
               </div>
               {r.extra && RACERS[r.extra] && (
                 <div className="small borrowed">
-                  + {RACERS[r.extra].emoji} <b>{RACERS[r.extra].power}:</b> {RACERS[r.extra].text}
+                  + <RacerIcon id={r.extra} /> <b>{RACERS[r.extra].power}:</b> {RACERS[r.extra].text}
                 </div>
               )}
               {r.copyOf && RACERS[r.copyOf] && <div className="small borrowed">🪞 copying {RACERS[r.copyOf].name}</div>}
-              {oracle && RACERS[oracle] && <div className="small borrowed">🔮 foresees {RACERS[oracle].emoji} {RACERS[oracle].name} winning</div>}
+              {oracle && RACERS[oracle] && <div className="small borrowed">🔮 foresees <RacerIcon id={oracle} /> {RACERS[oracle].name} winning</div>}
               {guess !== undefined && <div className="small borrowed">🎓 called a {String(guess)} this turn</div>}
               {(hints.badges[r.id] ?? []).map((b, k) => (
                 <div key={k} className="small hint">

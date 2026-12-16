@@ -1,10 +1,21 @@
 "use client";
+import { useState } from "react";
 import { RACERS } from "../../../src/game/racers";
 import type { Hint } from "../../../src/game/defs";
 import type { RacerId } from "../../../src/game/types";
 
 export const PLAYER_COLORS = ["#ff5d5d", "#4da3ff", "#3ddc84", "#ffc53d", "#c77dff", "#2ee6d6"];
 export const playerColor = (p: number) => PLAYER_COLORS[p % PLAYER_COLORS.length];
+
+/** A racer's picture: its image if it has one (falling back to the emoji if it fails to load), else its emoji. */
+export function RacerIcon({ id, size = "1em" }: { id: RacerId; size?: string }) {
+  const r = RACERS[id];
+  const [broken, setBroken] = useState(false);
+  if (!r) return <>?</>;
+  if (r.image && !broken)
+    return <img className="racer-img" src={r.image} alt={r.name} style={{ width: size, height: size }} onError={() => setBroken(true)} draggable={false} />;
+  return <>{r.emoji}</>;
+}
 
 export function racerTitle(id: RacerId, extra?: string) {
   const r = RACERS[id];
@@ -46,7 +57,7 @@ export function RacerCard({
     >
       <div className="racer-head">
         <span className="racer-emoji" style={{ background: r.color }}>
-          {r.emoji}
+          <RacerIcon id={id} size="80%" />
         </span>
         <div>
           <div className="racer-name">{r.name}</div>
@@ -79,7 +90,7 @@ export function Token({
   return (
     <span className="token-wrap" title={t}>
       <span className={`token ${tripped ? "tripped" : ""} ${small ? "small" : ""}`} style={{ background: r?.color, boxShadow: `0 0 0 3px ${playerColor(owner)}` }}>
-        {r?.emoji ?? "?"}
+        <RacerIcon id={id} size="82%" />
       </span>
       {badges && badges.length > 0 && <span className="token-badges">{badges.map((b) => b.icon).join("")}</span>}
     </span>
