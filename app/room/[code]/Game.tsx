@@ -5,6 +5,7 @@ import { RACERS } from "../../../src/game/racers";
 import { FEATURES } from "../../../src/game/tracks/features";
 import { getTrack, layoutTrack, rotateLayout, type TrackLayout } from "../../../src/game/tracks";
 import { computeHints, type Hints } from "../../../src/game/hints";
+import { calloutMs, isRepeatCallout } from "../../../src/game/pacing";
 import type { Action, LogEntry, MatchView, RaceState } from "../../../src/game/types";
 import type { RoomUpdate } from "../../../src/server/protocol";
 import { Die, playerColor, RacerCard, racerTitle, Token } from "./ui";
@@ -274,6 +275,11 @@ function usePlayback(log: LogEntry[], slow: boolean) {
   const [shown, setShown] = useState(latest);
   const latestRef = useRef(latest);
   latestRef.current = latest;
+  // When the entry currently on screen appeared: each entry stays up for its own dwell time from then.
+  const shownAt = useRef(Date.now());
+  useEffect(() => {
+    shownAt.current = Date.now();
+  }, [shown]);
   useEffect(() => {
     if (shown >= latest) {
       if (shown > latest) setShown(latest); // the log was rewound (replayed segment)
@@ -284,10 +290,16 @@ function usePlayback(log: LogEntry[], slow: boolean) {
       setShown(latest - 12);
       return;
     }
-    const next = log.find((l) => l.i > shown);
-    // Power callouts stay up longer so people can read them.
-    const base = (next ? (next.power ? 1300 : (DELAYS[next.kind] ?? 400)) : 300) * (slow ? 1.5 : 1);
-    const t = setTimeout(() => setShown((s) => Math.min(latestRef.current, s + 1)), backlog > 10 ? base * 0.4 : base);
+    const k = log.findIndex((l) => l.i === shown);
+    const cur = k >= 0 ? log[k] : undefined;
+    // Power callouts stay up longer so people can read them (much longer in slow mode); repeats are quicker.
+    const isPower = !!cur?.power;
+    const repeat = isPower && isRepeatCallout(log, k);
+    const dwell = !cur ? 0 : isPower ? calloutMs(slow, repeat) : (DELAYS[cur.kind] ?? 400) * (slow ? 1.5 : 1);
+    // Catch up faster on a big backlog, but never flash a callout by too quickly.
+    const target = backlog > 10 ? Math.max(dwell * 0.4, isPower ? calloutMs(slow, repeat) * 0.6 : 0) : dwell;
+    const wait = Math.max(0, target - (Date.now() - shownAt.current));
+    const t = setTimeout(() => setShown((s) => Math.min(latestRef.current, s + 1)), wait);
     return () => clearTimeout(t);
   }, [shown, latest, log, slow]);
   return { shown, caughtUp: shown >= latest, skip: () => setShown(latest) };
@@ -328,6 +340,7 @@ function Race({ g, send, afk, pb, slow }: { g: MatchView; send: (a: Action) => v
   // What just happened, as far as playback has reached (also in the log panel).
   const feed = raceLog.slice(-3);
   const currentEntry = raceLog[raceLog.length - 1];
+  const currentRepeat = raceLog.length > 0 && isRepeatCallout(raceLog, raceLog.length - 1);
   // Whose turn is on screen: follows playback, not live state.
   const shownTurn = caughtUp ? race.current : ([...raceLog].reverse().find((l) => l.turnOf)?.turnOf ?? race.current);
 
@@ -342,7 +355,7 @@ function Race({ g, send, afk, pb, slow }: { g: MatchView; send: (a: Action) => v
   const interior = mode === "wide" && layout.h >= 3 && layout.w >= 3;
   const tap = (i: number, text: string) => setInfo((cur) => (cur?.i === i ? null : { i, text }));
   const center = (
-    <Center g={g} race={race} turnOf={shownTurn} dice={diceEntry} feed={feed} current={currentEntry} slow={slow} caughtUp={caughtUp} skip={skip} send={send} afk={afk} hints={hints} compact={portrait} />
+    <Center g={g} race={race} turnOf={shownTurn} dice={diceEntry} feed={feed} current={currentEntry} repeat={currentRepeat} slow={slow} caughtUp={caughtUp} skip={skip} send={send} afk={afk} hints={hints} compact={portrait} />
   );
   const infoBar = info && (
     <div className="tap-info" onClick={() => setInfo(null)}>
@@ -452,6 +465,7 @@ function Center({
   dice,
   feed,
   current: currentEntry,
+  repeat,
   slow,
   hints,
   caughtUp,
@@ -466,6 +480,7 @@ function Center({
   dice?: LogEntry;
   feed: LogEntry[];
   current?: LogEntry;
+  repeat: boolean;
   slow: boolean;
   hints: Hints;
   caughtUp: boolean;
@@ -482,9 +497,9 @@ function Center({
   useEffect(() => {
     if (!currentEntry?.power) return;
     setHoldI(currentEntry.i);
-    const t = setTimeout(() => setHoldI(null), slow ? 2200 : 1400);
+    const t = setTimeout(() => setHoldI(null), calloutMs(slow, repeat));
     return () => clearTimeout(t);
-  }, [currentEntry?.i, currentEntry?.power, slow]);
+  }, [currentEntry?.i, currentEntry?.power, slow, repeat]);
   const callout = currentEntry?.power && (!caughtUp || holdI === currentEntry.i) ? currentEntry : null;
   useEffect(() => {
     if (afk === null) return setAfkLeft(null);
@@ -535,20 +550,28 @@ function Center({
           p.player === g.you ? (
             <div className={`ask ${p.tag === "roll" ? "roll" : ""}`}>
               <div className="ask-text">{p.prompt}</div>
-              <div className="ask-options">
-                {p.options.map((o) => (
-                  <button key={o.id} className={o.id === "roll" ? "primary big-roll" : ""} onClick={() => send({ type: "answer", option: o.id })}>
-                    {o.label}
-                  </button>
-                ))}
+              <div className="ask-body">
+                <div className="ask-options">
+                  {p.options.map((o) => (
+                    <button key={o.id} className={o.id === "roll" ? "primary big-roll" : ""} onClick={() => send({ type: "answer", option: o.id })}>
+                      {o.label}
+                    </button>
+                  ))}
+                </div>
+                <RollNotes hints={hints} />
+                {afkLeft !== null && afkLeft <= 30 && <div className="muted small">Auto-choosing in {afkLeft}s</div>}
               </div>
-              <RollNotes hints={hints} />
-              {afkLeft !== null && afkLeft <= 30 && <div className="muted small">Auto-choosing in {afkLeft}s</div>}
             </div>
           ) : (
-            <div className="muted">
-              Waiting for {g.players[p.player].name}: {p.prompt}
-              <RollNotes hints={hints} />
+            <div className="ask waiting">
+              <div className="ask-text">
+                Waiting for {g.players[p.player].name}: {p.prompt}
+              </div>
+              {hints.rollNotes.length > 0 && (
+                <div className="ask-body">
+                  <RollNotes hints={hints} />
+                </div>
+              )}
             </div>
           )
         ) : null}
@@ -603,18 +626,18 @@ function PowerCallout({ entry, race }: { entry: LogEntry; race: RaceState }) {
   const idx = entry.text.indexOf(`${def.power}: `);
   const text = idx >= 0 && idx < 40 ? entry.text.slice(idx + def.power.length + 2) : entry.text;
   return (
-    <div key={entry.i} className="ask callout">
+    <div key={entry.i} className="ask callout" style={{ borderColor: playerColor(h.owner), boxShadow: `0 0 18px ${playerColor(h.owner)}55` }}>
       <div className="callout-head">
         <Token id={holder} owner={h.owner} />
-        <div>
-          <div className="callout-title">
-            {RACERS[holder].name} · <span className="callout-power">{def.power}</span>
-            {copied && <span className="muted small"> (from {def.name})</span>}
-          </div>
-          <div className="callout-text">{text}</div>
+        <div className="callout-title">
+          {RACERS[holder].name} · <span className="callout-power">{def.power}</span>
+          {copied && <span className="muted small"> (from {def.name})</span>}
         </div>
       </div>
-      <div className="callout-rule">{def.text}</div>
+      <div className="ask-body">
+        <div className="callout-text">{text}</div>
+        <div className="callout-rule">{def.text}</div>
+      </div>
     </div>
   );
 }

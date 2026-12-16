@@ -1,6 +1,7 @@
 import type { Server, Socket } from "socket.io";
 import { answerPending, chooseAction } from "../game/ai";
 import { actingPlayers, applyAction, clampSettings, createMatch, MAX_PLAYERS, MIN_PLAYERS, viewFor } from "../game/match";
+import { calloutMs, isRepeatCallout } from "../game/pacing";
 import type { Action, MatchSettings, MatchState } from "../game/types";
 import type { LobbyView, RoomUpdate } from "./protocol";
 
@@ -31,9 +32,9 @@ interface Room {
 const AI_NAMES = ["Zippy", "Turbo", "Noodle", "Rocket", "Pebble", "Gizmo", "Sprout"];
 /** AI pacing: a base delay plus time for clients to animate the log entries the last action produced. */
 const PACE = {
-  normal: { base: 800, perEntry: 320, max: 6000, other: 600 },
+  normal: { base: 800, perEntry: 320, max: 10000, other: 600 },
   // "Slow AI" (room default): extra pause before each AI decision and time for the slower client playback.
-  slow: { base: 1600, perEntry: 700, max: 12000, other: 1200 },
+  slow: { base: 1600, perEntry: 700, max: 25000, other: 1200 },
 };
 /** A human who doesn't answer in time gets the AI's choice. */
 const AFK_MS = 60_000;
@@ -134,9 +135,13 @@ export function registerRooms(io: Server) {
     const acting = actingPlayers(g);
     const ai = acting.find((p) => g.players[p].kind === "ai");
     if (ai !== undefined && !room.aiTimer) {
-      const fresh = Math.max(0, g.log.length - room.logSeen);
-      const pace = room.settings.slowAi === false ? PACE.normal : PACE.slow;
-      const delay = g.phase === "race" ? Math.min(pace.max, pace.base + pace.perEntry * fresh) : pace.other;
+      const slow = room.settings.slowAi !== false;
+      const pace = slow ? PACE.slow : PACE.normal;
+      // Wait for clients to play back what the last action produced; power callouts take longer (same rules as Game.tsx).
+      let playback = 0;
+      for (let k = Math.max(0, room.logSeen); k < g.log.length; k++)
+        playback += g.log[k].power ? calloutMs(slow, isRepeatCallout(g.log, k)) : pace.perEntry;
+      const delay = g.phase === "race" ? Math.min(pace.max, pace.base + playback) : pace.other;
       room.aiTimer = setTimeout(() => {
         room.aiTimer = null;
         if (room.game !== g) return;

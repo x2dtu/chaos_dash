@@ -121,7 +121,7 @@ code { background: #11131a; padding: 2px 6px; border-radius: 4px; }
 .prompt { flex: 1; max-width: 560px; color: var(--text); }
 .ask { background: rgba(21, 23, 28, 0.92); border: 2px solid var(--accent); border-radius: 12px; padding: 6px 10px; display: flex; flex-direction: column; gap: 6px; }
 .ask-text { font-weight: 700; }
-.ask-options { display: flex; flex-wrap: wrap; gap: 6px; max-height: 84px; overflow-y: auto; }
+.ask-options { display: flex; flex-wrap: wrap; gap: 6px; }
 .ask-options button { font-size: 0.85rem; padding: 6px 10px; }
 .big-roll { font-size: 1.05rem !important; padding: 7px 18px !important; }
 .prompt > .muted { background: rgba(21, 23, 28, 0.8); padding: 8px 12px; border-radius: 10px; }
@@ -223,3 +223,16 @@ label.check { flex-direction: row; align-items: center; gap: 8px; color: var(--t
 .tall .ask-options { max-height: none; }
 .tall .ask-options button { padding: 8px 12px; }
 .dock { display: flex; flex-direction: column; gap: 6px; }
+/* long prompts/callouts scroll inside the box, with no visible scrollbar */
+.center-inner { height: 100%; }
+.prompt { display: flex; flex-direction: column; max-height: 100%; min-height: 0; }
+.prompt .feed { flex-shrink: 0; }
+/* The box title stays put; everything below it scrolls (scrollbar hidden). */
+.ask { min-height: 0; overflow: hidden; }
+.ask-text, .callout-head { flex-shrink: 0; }
+.ask-body { display: flex; flex-direction: column; gap: 6px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; -ms-overflow-style: none; }
+.ask-body::-webkit-scrollbar { display: none; }
+.ask.waiting { border-color: #3a404c; background: rgba(21, 23, 28, 0.8); }
+.ask.waiting .ask-text { font-weight: 400; color: var(--muted); }
+.tall .center-inner { height: auto; }
+.tall .prompt { max-height: none; }

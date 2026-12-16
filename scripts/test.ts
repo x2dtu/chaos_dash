@@ -1,6 +1,7 @@
 // Rules unit tests with scripted dice. Run: npm test
 import assert from "node:assert/strict";
 import { computeHints } from "../src/game/hints";
+import { isRepeatCallout } from "../src/game/pacing";
 import { applyAction, createMatch, runSegment, viewFor } from "../src/game/match";
 import { ROSTER_IDS } from "../src/game/racers";
 import { Sandbox } from "../src/game/sandbox";
@@ -451,6 +452,23 @@ test("hints follow the animation snapshot, not live state", () => {
   const sb = new Sandbox([{ id: "boulder", pos: 10 }, "echo"]);
   const h = computeHints(viewFor(sb.s, 0), { boulder: 4, echo: 0 }, []);
   assert.ok(h.marks[4]?.length && !h.marks[10], "mark drawn where Boulder is on screen");
+});
+
+test("pacing: repeated callouts of the same power in one turn are marked as repeats", () => {
+  const sb = new Sandbox([{ id: "pep", pos: 3 }, "echo", "referee", "abra"]).dice(1).answer("yes");
+  sb.turn("pep");
+  const log = sb.s.log;
+  const pepIdx = log.map((l, k) => (l.power?.power === "pep" ? k : -1)).filter((k) => k >= 0);
+  assert.ok(pepIdx.length >= 3, "Pep Talk moved several racers");
+  assert.equal(isRepeatCallout(log, pepIdx[0]), false, "first callout plays at full length");
+  for (const k of pepIdx.slice(1)) assert.equal(isRepeatCallout(log, k), true);
+});
+test("pacing: a run of only 2 (Sir Clash's challenge + the winner's move) plays in full", () => {
+  const sb = new Sandbox([{ id: "clash", pos: 10 }, { id: "echo", pos: 7 }]).dice(3, 4, 2).answer("roll", "echo");
+  sb.turn("echo");
+  const idx = sb.s.log.map((l, k) => (l.power?.power === "clash" ? k : -1)).filter((k) => k >= 0);
+  assert.equal(idx.length, 2);
+  for (const k of idx) assert.equal(isRepeatCallout(sb.s.log, k), false);
 });
 
 // ---------- match flow ----------
