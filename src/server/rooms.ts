@@ -299,22 +299,42 @@ export function registerRooms(io: Server) {
       void broadcast(room);
     });
 
+    function startGame(room: Room, seats: Seat[]) {
+      clearTimers(room);
+      room.gameSeats = seats.map((s) => ({ ...s }));
+      const seed = Math.floor(Math.random() * 2 ** 32);
+      room.game = createMatch(
+        room.gameSeats.map((s) => ({ name: s.name, kind: s.kind === "human" && !s.standIn ? "human" : "ai" })),
+        room.settings,
+        seed,
+      );
+      room.logSeen = 0;
+      void broadcast(room);
+    }
+
     socket.on("room:start", (_: unknown, ack) => {
       const room = current();
       if (!room || !isHost(room)) return reply(ack, { error: "Only the host can start." });
       if (room.seats.length < MIN_PLAYERS) return reply(ack, { error: `Need at least ${MIN_PLAYERS} players.` });
       if (running(room.game)) return reply(ack, { error: "A game is already running." });
-      clearTimers(room);
-      room.gameSeats = room.seats.map((s) => ({ ...s }));
-      const seed = Math.floor(Math.random() * 2 ** 32);
-      room.game = createMatch(
-        room.gameSeats.map((s) => ({ name: s.name, kind: s.kind })),
-        room.settings,
-        seed,
-      );
-      room.logSeen = 0;
       reply(ack, { ok: true });
-      void broadcast(room);
+      startGame(
+        room,
+        room.seats.map((s) => ({ ...s, standIn: false })),
+      );
+    });
+
+    // Host: play again right away with the same seats. Players still away keep their AI stand-in.
+    socket.on("room:rematch", async (_: unknown, ack) => {
+      const room = current();
+      if (!room || !isHost(room)) return reply(ack, { error: "Only the host can start a rematch." });
+      if (!room.game || room.game.phase !== "done") return reply(ack, { error: "The game isn't over yet." });
+      const online = new Set((await roomSockets(room.code)).map((x) => x.data.token as string));
+      reply(ack, { ok: true });
+      startGame(
+        room,
+        room.gameSeats.map((s) => ({ ...s, standIn: !!s.standIn && !!s.token && !online.has(s.token) })),
+      );
     });
 
     socket.on("room:abort", () => {

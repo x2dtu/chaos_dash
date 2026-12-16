@@ -829,11 +829,16 @@ function Done({ g, isHost }: { g: MatchView; isHost: boolean }) {
       ))}
       <Teams g={g} />
       {isHost ? (
-        <button className="primary big" onClick={() => getSocket().emit("room:abort")}>
-          Back to the lobby
-        </button>
+        <div className="row done-actions">
+          <button className="primary big" onClick={() => getSocket().emit("room:rematch")}>
+            🔁 Rematch (same players)
+          </button>
+          <button className="big" onClick={() => getSocket().emit("room:abort")}>
+            Back to the lobby
+          </button>
+        </div>
       ) : (
-        <p className="muted">The host can start a new game from the lobby.</p>
+        <p className="muted">Waiting for the host to start a rematch or go back to the lobby.</p>
       )}
     </section>
   );

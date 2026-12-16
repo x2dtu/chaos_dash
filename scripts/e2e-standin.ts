@@ -1,5 +1,5 @@
 // Stand-in test against a running server: Bob disconnects mid-race, the host lets an AI play his seat,
-// the game keeps going, then Bob rejoins with the same session and takes his seat back.
+// the game keeps going, then Bob rejoins with the same session and takes his seat back. Then a rematch.
 // Usage: npm start (in another terminal), then: npm run e2e:standin [-- url]
 import { randomUUID } from "node:crypto";
 import { io, type Socket } from "socket.io-client";
@@ -89,6 +89,15 @@ async function main() {
 
   const final = await a.until((u) => u.game?.phase === "done", "match finishes", 300_000);
   step(`match finished; winners: ${final.game!.winners.map((w) => final.game!.players[w].name).join(" & ")}`);
+
+  const denied = await ack<{ error?: string }>(bob, "room:rematch");
+  if (!denied.error) fail("a guest was allowed to start a rematch");
+  const rem = await ack<{ error?: string }>(alice, "room:rematch");
+  if (rem.error) fail(`rematch failed: ${rem.error}`);
+  const again = await a.until((u) => u.game?.phase === "draft" && u.game.results.length === 0, "rematch starts a new draft");
+  const seats = again.game!.players.map((p) => `${p.name}:${p.kind}`).join(",");
+  if (seats !== "Alice:human,Bob:human,Zippy:ai") fail(`rematch seats changed: ${seats}`);
+  step(`rematch started with the same seats (${seats})`);
   alice.close();
   bob.close();
   console.log("OK: stand-in flow works.");
