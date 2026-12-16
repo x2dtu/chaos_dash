@@ -39,3 +39,11 @@ export function layoutTrack(t: TrackDef): { cells: { x: number; y: number }[]; f
     h: Math.max(...norm.map((p) => p.y)) + 1,
   };
 }
+
+export type TrackLayout = ReturnType<typeof layoutTrack>;
+
+/** Rotate a layout 90° clockwise (wide boards become tall ones for narrow screens). */
+export function rotateLayout(l: TrackLayout): TrackLayout {
+  const rot = (p: { x: number; y: number }) => ({ x: l.h - 1 - p.y, y: p.x });
+  return { cells: l.cells.map(rot), finish: rot(l.finish), w: l.h, h: l.w };
+}

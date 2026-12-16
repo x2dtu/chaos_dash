@@ -1,9 +1,9 @@
 "use client";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { emitAck, getSocket } from "../../../src/client/socket";
 import { RACERS } from "../../../src/game/racers";
 import { FEATURES } from "../../../src/game/tracks/features";
-import { getTrack, layoutTrack } from "../../../src/game/tracks";
+import { getTrack, layoutTrack, rotateLayout, type TrackLayout } from "../../../src/game/tracks";
 import { computeHints, type Hints } from "../../../src/game/hints";
 import type { Action, LogEntry, MatchView, RaceState } from "../../../src/game/types";
 import type { RoomUpdate } from "../../../src/server/protocol";
@@ -12,6 +12,34 @@ import { Die, playerColor, RacerCard, racerTitle, Token } from "./ui";
 async function act(action: Action): Promise<string | null> {
   const res = await emitAck("game:action", action);
   return res.error ?? null;
+}
+
+/** Live content width of an element (0 until mounted). */
+function useWidth(ref: React.RefObject<HTMLElement | null>): number {
+  const [w, setW] = useState(0);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setW(el.clientWidth));
+    ro.observe(el);
+    setW(el.clientWidth);
+    return () => ro.disconnect();
+  }, [ref]);
+  return w;
+}
+
+/**
+ * How to draw the board in the space available:
+ * - "wide": the loop as designed, dice/prompt inside it
+ * - "wide-dock": the loop with smaller cells, dice/prompt below it
+ * - "tall": the loop rotated upright (phones), dice/prompt docked to the bottom of the screen
+ */
+function boardFit(base: TrackLayout, avail: number) {
+  const fit = (cols: number, gap: number, pad: number) => Math.floor((avail - pad - gap * (cols - 1)) / cols);
+  const wide = avail ? fit(base.w, 4, 20) : 62;
+  if (wide >= 54) return { mode: "wide" as const, cellW: Math.min(62, wide), cellH: Math.min(62, wide) };
+  if (wide >= 40) return { mode: "wide-dock" as const, cellW: wide, cellH: wide };
+  return { mode: "tall" as const, cellW: Math.min(62, fit(base.h, 3, 12)), cellH: 52 };
 }
 
 const ordinal = (n: number) => (n === 1 ? "1st" : n === 2 ? "2nd" : n === 3 ? "3rd" : `${n}th`);
@@ -269,7 +297,13 @@ type Playback = ReturnType<typeof usePlayback>;
 function Race({ g, send, afk, pb, slow }: { g: MatchView; send: (a: Action) => void; afk: number | null; pb: Playback; slow: boolean }) {
   const race = g.race!;
   const track = getTrack(g.settings.trackId);
-  const layout = useMemo(() => layoutTrack(track), [track]);
+  const wrapRef = useRef<HTMLElement>(null);
+  const base = useMemo(() => layoutTrack(track), [track]);
+  const { mode, cellW, cellH } = boardFit(base, useWidth(wrapRef));
+  const portrait = mode === "tall";
+  const layout = useMemo(() => (portrait ? rotateLayout(base) : base), [base, portrait]);
+  // Touch screens have no hover tooltips, so tapping a space shows its details.
+  const [info, setInfo] = useState<{ i: number; text: string } | null>(null);
   const { shown, caughtUp, skip } = pb;
   const visible = g.log.filter((l) => l.i <= shown);
   const raceLog = visible.filter((l) => l.race === race.index);
@@ -305,16 +339,22 @@ function Race({ g, send, afk, pb, slow }: { g: MatchView; send: (a: Action) => v
     byCell.set(p, [...(byCell.get(p) ?? []), r.id]);
   }
 
-  const interior = layout.h >= 3 && layout.w >= 3;
-  const cell = 62;
+  const interior = mode === "wide" && layout.h >= 3 && layout.w >= 3;
+  const tap = (i: number, text: string) => setInfo((cur) => (cur?.i === i ? null : { i, text }));
+  const center = (
+    <Center g={g} race={race} turnOf={shownTurn} dice={diceEntry} feed={feed} current={currentEntry} slow={slow} caughtUp={caughtUp} skip={skip} send={send} afk={afk} hints={hints} compact={portrait} />
+  );
+  const infoBar = info && (
+    <div className="tap-info" onClick={() => setInfo(null)}>
+      <span>{info.text}</span>
+      <button className="link" aria-label="Close">✕</button>
+    </div>
+  );
 
   return (
     <div className="race-layout">
-      <section className="board-wrap">
-        <div
-          className="board"
-          style={{ gridTemplateColumns: `repeat(${layout.w}, ${cell}px)`, gridTemplateRows: `repeat(${layout.h}, ${cell}px)` }}
-        >
+      <section className={`board-wrap ${mode}`} ref={wrapRef}>
+        <div className="board" style={{ gridTemplateColumns: `repeat(${layout.w}, ${cellW}px)`, gridTemplateRows: `repeat(${layout.h}, ${cellH}px)` }}>
           {layout.cells.map((c, i) => {
             const feats = track.spaces[i] ?? {};
             const ids = byCell.get(i) ?? [];
@@ -326,8 +366,15 @@ function Race({ g, send, afk, pb, slow }: { g: MatchView; send: (a: Action) => v
             const cls = ["cell", feats.star ? "star" : "", feats.arrow ? (Number(feats.arrow) > 0 ? "arrow-f" : "arrow-b") : "", feats.trip ? "trip" : "", i === 0 ? "start" : ""].join(" ");
             const marks = hints.marks[i] ?? [];
             const title = [`Space ${i}${label ? `: ${label}` : ""}`, ...marks.map((m) => `${m.icon} ${m.label}`)].join("\n");
+            const tapText = [title, ...ids.map((id) => tokenTitle(g, race, id).split("\n").join(" · "))].join("\n");
             return (
-              <div key={i} className={`${cls} ${marks.length ? "marked" : ""}`} style={{ gridColumn: c.x + 1, gridRow: c.y + 1 }} title={title}>
+              <div
+                key={i}
+                className={`${cls} ${marks.length ? "marked" : ""} ${info?.i === i ? "selected" : ""}`}
+                style={{ gridColumn: c.x + 1, gridRow: c.y + 1 }}
+                title={title}
+                onClick={() => tap(i, tapText)}
+              >
                 {marks.length > 0 && <span className="cell-marks">{marks.map((m) => m.icon).join("")}</span>}
                 <span className="cell-num">{i === 0 ? "START" : i}</span>
                 {feats.corner ? <span className="corner">C{String(feats.corner)}</span> : null}
@@ -358,22 +405,29 @@ function Race({ g, send, afk, pb, slow }: { g: MatchView; send: (a: Action) => v
           </div>
           {interior && (
             <div className="center" style={{ gridColumn: `2 / ${layout.w}`, gridRow: `2 / ${layout.h}` }}>
-              <Center g={g} race={race} turnOf={shownTurn} dice={diceEntry} feed={feed} current={currentEntry} slow={slow} caughtUp={caughtUp} skip={skip} send={send} afk={afk} hints={hints} />
+              {center}
             </div>
           )}
         </div>
-        {!interior && <Center g={g} race={race} turnOf={shownTurn} dice={diceEntry} feed={feed} current={currentEntry} slow={slow} caughtUp={caughtUp} skip={skip} send={send} afk={afk} hints={hints} />}
+        {interior ? (
+          infoBar
+        ) : (
+          <div className="dock">
+            {infoBar}
+            {center}
+          </div>
+        )}
         <TurnOrder g={g} race={{ ...race, current: shownTurn }} />
         <Lineup g={g} race={{ ...race, current: shownTurn }} trippedOf={trippedOf} posOf={posOf} live={live} trackLength={track.length} hints={hints} />
       </section>
-      <LogPanel g={g} entries={visible} />
+      <LogPanel g={g} entries={visible} collapsible={portrait} />
       {g.phase === "results" && caughtUp && <ResultsOverlay g={g} send={send} />}
     </div>
   );
 }
 
 /** Arrow glyph pointing along the direction of travel at space i (opposite for backward arrows). */
-function arrowIcon(layout: ReturnType<typeof layoutTrack>, i: number, v: number) {
+function arrowIcon(layout: TrackLayout, i: number, v: number) {
   const here = layout.cells[i];
   const next = layout.cells[i + 1] ?? layout.finish;
   let dx = next.x - here.x;
@@ -404,6 +458,7 @@ function Center({
   skip,
   send,
   afk,
+  compact,
 }: {
   g: MatchView;
   race: RaceState;
@@ -417,6 +472,7 @@ function Center({
   skip: () => void;
   send: (a: Action) => void;
   afk: number | null;
+  compact?: boolean;
 }) {
   const p = g.pending;
   const current = turnOf ? race.racers[turnOf] : null;
@@ -446,12 +502,12 @@ function Center({
           {dice?.dice?.length ? (
             dice.dice.map((d, k) => (
               <div key={k} className="die-with-token">
-                <Die face={d.face} rollKey={dice.i} size={dice.dice!.length > 1 ? 52 : 64} />
+                <Die face={d.face} rollKey={dice.i} size={compact ? (dice.dice!.length > 1 ? 36 : 44) : dice.dice!.length > 1 ? 52 : 64} />
                 {dice.dice!.length > 1 && race.racers[d.racer] && <Token id={d.racer} owner={race.racers[d.racer].owner} small />}
               </div>
             ))
           ) : (
-            <Die face={null} />
+            <Die face={null} size={compact ? 44 : 64} />
           )}
         </div>
         {current && (
@@ -467,7 +523,7 @@ function Center({
       </div>
       <div className="prompt">
         <div className="feed">
-          {(callout ? feed.filter((l) => l.i !== callout.i).slice(-2) : feed).map((l, k, arr) => (
+          {(callout ? feed.filter((l) => l.i !== callout.i).slice(compact ? -1 : -2) : feed.slice(compact ? -2 : 0)).map((l, k, arr) => (
             <div key={l.i} className={`feed-line log-${l.kind} ${!callout && k === arr.length - 1 ? "newest" : ""}`}>
               {l.text}
             </div>
@@ -641,20 +697,36 @@ function Lineup({
   );
 }
 
-function LogPanel({ g, entries }: { g: MatchView; entries: LogEntry[] }) {
+function LogPanel({ g, entries, collapsible }: { g: MatchView; entries: LogEntry[]; collapsible?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
   useEffect(() => {
     ref.current?.scrollTo({ top: ref.current.scrollHeight });
-  }, [entries.length]);
-  return (
-    <aside className="log" ref={ref}>
-      <h3>What happened</h3>
+  }, [entries.length, open]);
+  const lines = (
+    <>
       {entries.map((l) => (
         <div key={l.i} className={`log-${l.kind}`}>
           {l.text}
         </div>
       ))}
       {!entries.length && <div className="muted">{g.phase === "race" ? "The race is about to begin…" : ""}</div>}
+    </>
+  );
+  if (collapsible) {
+    return (
+      <details className="log-collapsible" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+        <summary>What happened ({entries.length})</summary>
+        <div className="log" ref={ref}>
+          {lines}
+        </div>
+      </details>
+    );
+  }
+  return (
+    <aside className="log" ref={ref}>
+      <h3>What happened</h3>
+      {lines}
     </aside>
   );
 }
