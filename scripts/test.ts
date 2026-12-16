@@ -145,6 +145,15 @@ test("Sir Clash: challenge, higher roll moves 2, Clash wins ties", () => {
   assert.equal(sb.pos("clash"), 12);
   assert.equal(sb.pos("echo"), 10);
 });
+test("Sir Clash: may duel on Start before the first roll", () => {
+  const sb = new Sandbox(["clash", "echo", "referee"]).dice(2, 5).answer("referee");
+  sb.setup();
+  const ask = sb.asked.find((p) => p.tag === "clash")!;
+  assert.deepEqual(ask.options.map((o) => o.id), ["skip", "echo", "referee"], "anyone on Start can be challenged");
+  assert.equal(sb.pos("referee"), 2, "Referee rolled higher and moves 2");
+  assert.equal(sb.pos("clash"), 0);
+  assert.equal(sb.s.race!.turnCount, 0, "before anyone's turn");
+});
 test("Mystery Box: draws 3 unused racers and gains one's power", () => {
   const sb = new Sandbox(["mysterybox", "echo"]);
   sb.setup();

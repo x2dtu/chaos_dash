@@ -69,7 +69,7 @@ Rules the spec left open, decided here (easy to change):
 - **Roll order:** roll → rerolls (Abra, Lucky Lou) → the roller's own face changes (Brewster) → face triggers (Wiggles, Sidekick, Cutter, Uphill, Prof. Guess) → own distance (Boomer doubles) → modifiers (Zeppo, Dash, Sludge, Captain Whistle, Magnet) → move. Face triggers read the final die face, not the doubled distance.
 - **Main move consumed vs never happened:** Wiggles and Uphill (on a 6) consume it after the roll. Swapsy's swap replaces it (a warp, no roll). Stilts' 5 *is* the main move, so modifiers apply but no die face exists. Referee's block is a main move of 0. A tripped racer has no main move at all (no roll).
 - **Tripped racers:** "before my main move" powers still fire (Prof. Guess isn't offered since there's nothing to predict).
-- **Sir Clash:** triggers when anyone stops on Clash's space or Clash stops on others; Clash picks one opponent to challenge. The rolls aren't main moves.
+- **Sir Clash:** triggers when anyone stops on Clash's space or Clash stops on others, and once at the start of the race (everyone shares Start) before the first roll. Clash picks one opponent to challenge. The rolls aren't main moves.
 - **Tagalong:** may follow a racer who started a move on its space, including to the finish line.
 - **Razz:** counts every racer, including Razz.
 - **Cupid:** counts every stop, including Cupid's own and warps.
