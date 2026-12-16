@@ -241,3 +241,13 @@ label.check { flex-direction: row; align-items: center; gap: 8px; color: var(--t
 .racer-img { object-fit: contain; border-radius: 50%; vertical-align: middle; pointer-events: none; }
 .inline-icon { display: inline-flex; align-items: center; width: 1.2em; height: 1.2em; }
 .inline-icon .racer-img, .team .racer-img, .snake-chip .racer-img, .borrowed .racer-img { width: 1.15em !important; height: 1.15em !important; }
+/* points breakdown */
+.points-table { width: 100%; max-width: 760px; border-collapse: collapse; font-size: 0.88rem; margin: 6px 0 10px; }
+.points-table th { text-align: left; color: var(--muted); font-weight: 600; font-size: 0.78rem; padding: 4px 6px; border-bottom: 1px solid #3a404c; }
+.points-table td { padding: 5px 6px; border-bottom: 1px solid #2a2f39; vertical-align: top; }
+.points-table td:nth-child(n + 2):not(.powers-cell), .points-table th:nth-child(n + 2):not(:nth-child(4)) { text-align: center; }
+.powers-cell { display: flex; flex-direction: column; gap: 2px; }
+.power-pts { white-space: nowrap; }
+.done-race { background: var(--panel2); border-radius: 12px; padding: 4px 14px; }
+.overlay-card { max-width: 640px; }
+@media (max-width: 640px) { .points-table { font-size: 0.78rem; } .points-table th, .points-table td { padding: 4px 3px; } }

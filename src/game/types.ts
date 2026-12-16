@@ -86,8 +86,21 @@ export interface RaceState {
   lastDie?: { racer: RacerId; face: number; label?: string };
 }
 
+export type PointsSource = "place" | "star" | "power";
+
+/** Where one player's points came from in one race. */
+export interface PointsBreakdown {
+  player: PlayerIdx;
+  place: number;
+  stars: number;
+  /** Per power (racer power id), in the order first earned. */
+  powers: { power: string; n: number }[];
+  total: number;
+}
+
 export interface RaceResult {
   index: number;
+  points: PointsBreakdown[];
   places: { racer: RacerId; owner: PlayerIdx; place: number | null; out: boolean; pos: number }[];
   /** Racers that finished 1st. */
   winners: RacerId[];
@@ -107,7 +120,7 @@ export interface LogEntry {
   /** Dice shown on screen for this entry (main roll, reroll, Sir Clash's duel). */
   dice?: { racer: RacerId; face: number }[];
   /** Points change shown on screen (scoreboard catches up as entries play). */
-  points?: { player: PlayerIdx; n: number };
+  points?: { player: PlayerIdx; n: number; source: PointsSource; power?: string };
   /** The racer power behind this entry, for the on-screen callout. */
   power?: { holder: RacerId; power: string };
   /** On "turn" entries: whose turn starts. */

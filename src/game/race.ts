@@ -425,7 +425,10 @@ export class Ctx {
   addPoints(player: number, n: number, text: string, cause?: Cause, kind = "points") {
     if (!n) return;
     this.s.scores[player] += n;
-    this.log(`${text} (${n > 0 ? "+" : ""}${n} pt${Math.abs(n) === 1 ? "" : "s"} for ${this.pname(player)})`, kind, { points: { player, n } });
+    const source = kind === "track" ? "star" : cause ? "power" : "place";
+    this.log(`${text} (${n > 0 ? "+" : ""}${n} pt${Math.abs(n) === 1 ? "" : "s"} for ${this.pname(player)})`, kind, {
+      points: { player, n, source, power: cause?.power },
+    });
     this.used(cause, `points ${player} ${n} ${this.s.scores[player]}`);
   }
 

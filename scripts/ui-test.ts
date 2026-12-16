@@ -121,11 +121,20 @@ async function main() {
   check("a power callout appeared", callout);
 
   // ---------- to the end ----------
+  let sawBreakdown = false;
   for (let i = 0; i < 4000 && !(await page.locator("text=Rematch").count()); i++) {
+    if (!sawBreakdown && (await page.locator(".overlay-card .points-table").count())) {
+      sawBreakdown = true;
+      const rows = await page.locator(".overlay-card .points-table tbody tr").count();
+      check("race results show a points breakdown row per player", rows === 4, `${rows} rows`);
+      await shot(page, "4b-results");
+    }
     await actIfAsked(page);
     await page.waitForTimeout(100);
   }
+  check("a race results screen appeared", sawBreakdown);
   check("match reaches the final results with a Rematch button", (await page.locator("text=Rematch").count()) > 0);
+  check("final results show a points breakdown for each race", (await page.locator(".done .points-table").count()) === 2);
   await shot(page, "5-done");
 
   // ---------- phone layout ----------

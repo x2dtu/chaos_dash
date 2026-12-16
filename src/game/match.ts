@@ -5,7 +5,7 @@ import { Ctx, MAX_TURNS_PER_RACE, Pause, RaceOver, runSetup, runTurn } from "./r
 import { RACERS, ROSTER_IDS } from "./racers";
 import { rollD6, shuffle } from "./rng";
 import { DEFAULT_TRACK, TRACKS } from "./tracks";
-import type { Action, MatchSettings, MatchState, MatchView, PlayerInfo, RaceResult, RacerId, RacerState, ScoringConfig } from "./types";
+import type { Action, MatchSettings, MatchState, MatchView, PlayerInfo, PointsBreakdown, RaceResult, RacerId, RacerState, ScoringConfig } from "./types";
 
 export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 6;
@@ -254,6 +254,24 @@ export function advance(s: MatchState) {
   }
 }
 
+/** Sum each player's points in one race by source, from the log. */
+export function pointsBreakdown(s: MatchState, raceIndex: number): PointsBreakdown[] {
+  const out: PointsBreakdown[] = s.players.map((_, player) => ({ player, place: 0, stars: 0, powers: [], total: 0 }));
+  for (const l of s.log) {
+    if (l.race !== raceIndex || !l.points) continue;
+    const b = out[l.points.player];
+    if (!b) continue;
+    b.total += l.points.n;
+    if (l.points.source === "star") b.stars += l.points.n;
+    else if (l.points.source === "power" && l.points.power) {
+      const e = b.powers.find((x) => x.power === l.points!.power);
+      if (e) e.n += l.points.n;
+      else b.powers.push({ power: l.points.power, n: l.points.n });
+    } else b.place += l.points.n;
+  }
+  return out;
+}
+
 function finishRace(s: MatchState) {
   const race = s.race!;
   const all = Object.values(race.racers);
@@ -269,6 +287,7 @@ function finishRace(s: MatchState) {
   ];
   const result: RaceResult = {
     index: race.index,
+    points: pointsBreakdown(s, race.index),
     places: ranking.map((r) => ({ racer: r.id, owner: r.owner, place: r.place ?? null, out: r.status === "out", pos: r.pos })),
     winners: race.finishers.slice(0, 1),
     farthestBehind: ranking[ranking.length - 1].owner,

@@ -784,6 +784,57 @@ function LogPanel({ g, entries, collapsible }: { g: MatchView; entries: LogEntry
   );
 }
 
+/** Where each player's points came from in one race, with the running total after it. */
+function PointsTable({ g, index }: { g: MatchView; index: number }) {
+  const r = g.results[index];
+  if (!r?.points?.length) return null;
+  const runningTotal = (p: number) =>
+    g.results.slice(0, index + 1).reduce((a, x) => a + (x.points?.find((b) => b.player === p)?.total ?? 0), 0);
+  const rows = r.points.slice().sort((a, b) => runningTotal(b.player) - runningTotal(a.player) || b.total - a.total);
+  const fmt = (n: number) => (n ? `${n > 0 ? "+" : ""}${n}` : "–");
+  return (
+    <table className="points-table">
+      <thead>
+        <tr>
+          <th>Player</th>
+          <th title="Points for finishing 1st or 2nd">Place</th>
+          <th title="Points for stopping on star spaces">⭐ Stars</th>
+          <th title="Points gained or lost from racer powers">Powers</th>
+          <th>Race {index + 1}</th>
+          <th>Total</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((b) => (
+          <tr key={b.player}>
+            <td>
+              <span className="dot" style={{ background: playerColor(b.player) }} />
+              {g.players[b.player].name}
+            </td>
+            <td>{fmt(b.place)}</td>
+            <td>{fmt(b.stars)}</td>
+            <td className="powers-cell">
+              {b.powers.length
+                ? b.powers.map((x) => (
+                    <span key={x.power} className="power-pts" title={RACERS[x.power]?.text}>
+                      <RacerIcon id={x.power} /> {RACERS[x.power]?.power ?? x.power} {fmt(x.n)}
+                    </span>
+                  ))
+                : "–"}
+            </td>
+            <td>
+              <b>{fmt(b.total)}</b>
+            </td>
+            <td>
+              <b>{runningTotal(b.player)}</b>
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 function ResultsOverlay({ g, send }: { g: MatchView; send: (a: Action) => void }) {
   const idx = g.results.length - 1;
   const ready = g.you >= 0 && g.ready[g.you];
@@ -791,17 +842,8 @@ function ResultsOverlay({ g, send }: { g: MatchView; send: (a: Action) => void }
     <div className="overlay">
       <div className="card overlay-card">
         <ResultTable g={g} index={idx} />
-        <h3>Scores</h3>
-        <ol>
-          {g.players
-            .map((p, i) => ({ p, i }))
-            .sort((a, b) => g.scores[b.i] - g.scores[a.i])
-            .map(({ p, i }) => (
-              <li key={i}>
-                <span className="dot" style={{ background: playerColor(i) }} /> {p.name}: <b>{g.scores[i]}</b>
-              </li>
-            ))}
-        </ol>
+        <h3>Points this race</h3>
+        <PointsTable g={g} index={idx} />
         {g.you >= 0 && (
           <button className="primary big" disabled={ready} onClick={() => send({ type: "ready" })}>
             {ready ? "Waiting for others…" : idx + 1 < g.settings.races ? "On to the next race" : "See final results"}
@@ -824,12 +866,15 @@ function Done({ g, isHost }: { g: MatchView; isHost: boolean }) {
           .sort((a, b) => g.scores[b.i] - g.scores[a.i])
           .map(({ p, i }) => (
             <li key={i}>
-              <span className="dot" style={{ background: playerColor(i) }} /> {p.name}: <b>{g.scores[i]}</b> pts
+              <span className="dot" style={{ background: playerColor(i) }} /> {p.name}: <b>{g.scores[i]}</b> {Math.abs(g.scores[i]) === 1 ? "pt" : "pts"}
             </li>
           ))}
       </ol>
       {g.results.map((r) => (
-        <ResultTable key={r.index} g={g} index={r.index} />
+        <div key={r.index} className="done-race">
+          <ResultTable g={g} index={r.index} />
+          <PointsTable g={g} index={r.index} />
+        </div>
       ))}
       <Teams g={g} />
       {isHost ? (

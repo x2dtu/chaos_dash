@@ -19,6 +19,7 @@ The server binds `127.0.0.1` unless `HOST` is set. To play with friends on other
 npx tsc --noEmit                         # typecheck
 npm test                                 # rules unit tests with scripted dice (scripts/test.ts)
 npm run simulate 1000                    # AI-only matches: no illegal actions, races end, per-racer win rates
+npm run simulate 3000 -- --players 2 --smart   # one look-ahead AI seat vs the simple AI
 npx next build                           # production build
 npm start & npm run e2e -- http://127.0.0.1:3000   # 3 socket clients + 1 AI play a full match
 npm run e2e:standin -- http://127.0.0.1:3000       # a player drops, the AI stands in, they rejoin; then a rematch
@@ -84,6 +85,8 @@ Rules the spec left open, decided here (easy to change):
 - **Race 2 pick:** with 2 racers each, the race 2 racer is forced, so it is picked automatically.
 - **AFK:** a human who doesn't act within 60 seconds gets the AI's choice.
 - **Stand-in AI:** mid-game, the host can press "🤖 Let AI play" on an offline player's scoreboard chip. The AI plays that seat until the player rejoins from the same browser tab, when they take it back automatically. Only offline, non-host players can be stood in for.
+- **Points breakdown:** each race's results (and the final screen) show every player's points from finishing place, stars and each power, with the running total.
+- **AI:** in-race optional choices use a look-ahead: the AI plays the rest of the turn out with each option many times on a copy of the game (with fresh dice, so it never sees the real upcoming rolls) and picks the best outcome for itself against its opponents. Draft, racer picks and long-term choices (Mystery Box, Echo, Oracle) use simple rules. AFK humans' timeout choices use the same AI.
 - **Rematch:** on the final results screen the host can start a new game with the same seats in one click. Players who are still away keep their AI stand-in.
 - **Slow AI (room setting, on by default):** AI players pause longer before acting and moves animate 1.5× slower. Only the host can toggle it, in the lobby or mid-game; everyone sees whether it's on.
 

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { computeHints } from "../src/game/hints";
 import { isRepeatCallout } from "../src/game/pacing";
 import { smartChoice } from "../src/game/smart";
-import { applyAction, createMatch, resumeSegment, runSegment, viewFor } from "../src/game/match";
+import { applyAction, createMatch, pointsBreakdown, resumeSegment, runSegment, viewFor } from "../src/game/match";
 import { ROSTER_IDS } from "../src/game/racers";
 import { Sandbox } from "../src/game/sandbox";
 import { TRACKS } from "../src/game/tracks";
@@ -371,7 +371,7 @@ test("Crasher: warp to a space with exactly 2 racers", () => {
   assert.equal(sb.pos("crasher"), 13);
 });
 test("Echo: borrow an earlier winner's power in race 2", () => {
-  const results = [{ index: 0, places: [], winners: ["stilts"], farthestBehind: 0 }];
+  const results = [{ index: 0, places: [], points: [], winners: ["stilts"], farthestBehind: 0 }];
   const sb = new Sandbox(["echo", "referee"], { raceIndex: 1, results }).answer("stilts");
   sb.setup();
   assert.equal(sb.r("echo").extra, "stilts");
@@ -472,6 +472,21 @@ test("pacing: a run of only 2 (Sir Clash's challenge + the winner's move) plays 
   for (const k of idx) assert.equal(isRepeatCallout(sb.s.log, k), false);
 });
 
+test("points breakdown: place, stars and powers per player", () => {
+  const sb = new Sandbox([{ id: "uphill", pos: 28 }, { id: "underdog", pos: 0 }, { id: "echo", pos: 10 }]).dice(1, 3, 3);
+  sb.setup(); // Uphill +4 before the race
+  sb.turn("uphill"); // 28 + 1 = 29, no points
+  sb.turn("underdog"); // alone in last: +1; rolls 3 → 3
+  sb.turn("echo"); // 10 + 3 = 13: star +1
+  sb.dice(1);
+  sb.turn("uphill"); // finishes 1st: +4
+  const b = pointsBreakdown(sb.s, 0);
+  assert.deepEqual(b[0], { player: 0, place: 4, stars: 0, powers: [{ power: "uphill", n: 4 }], total: 8 });
+  assert.deepEqual(b[1], { player: 1, place: 0, stars: 0, powers: [{ power: "underdog", n: 1 }], total: 1 });
+  assert.deepEqual(b[2], { player: 2, place: 0, stars: 1, powers: [], total: 1 });
+  for (const x of b) assert.equal(x.total, sb.s.scores[x.player], "breakdown adds up to the score");
+});
+
 // ---------- look-ahead AI ----------
 const fg = { trackId: "fern-gully" };
 test("smart AI: Stilts rolls instead of striding 5 onto the rock at 5", () => {
@@ -541,7 +556,7 @@ test("secret picks stay hidden until everyone has chosen", () => {
 test("race 2: farthest-behind player goes first", () => {
   const players = ["A", "B", "C"].map((name) => ({ name, kind: "human" as const }));
   const s = createMatch(players, { trackId: "fern-gully", races: 2 }, 11);
-  s.results.push({ index: 0, places: [], winners: [], farthestBehind: 2 });
+  s.results.push({ index: 0, places: [], points: [], winners: [], farthestBehind: 2 });
   s.draft.hands = [["echo", "referee"], ["abra", "hopper"], ["slick", "dash"]];
   s.used = [["echo"], ["abra"], ["slick"]];
   s.phase = "results";

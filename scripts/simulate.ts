@@ -88,6 +88,11 @@ for (let g = 0; g < games; g++) {
   // Score sanity: every score is an integer and the total is bounded.
   for (const sc of s.scores) if (!Number.isInteger(sc) || sc < -50 || sc > 200) { console.error(`game ${g}: odd score ${sc}`); errors++; }
   if (s.phase === "done" && !s.winners.length) { console.error(`game ${g}: no winners`); errors++; }
+  // Points breakdown sanity: each player's per-race totals add up to their final score.
+  for (let pl = 0; pl < n; pl++) {
+    const sum = s.results.reduce((acc, r) => acc + (r.points.find((b) => b.player === pl)?.total ?? 0), 0);
+    if (s.phase === "done" && sum !== s.scores[pl]) { console.error(`game ${g}: breakdown ${sum} != score ${s.scores[pl]}`); errors++; }
+  }
   if (s.winners.includes(0)) seat0Share += 1 / s.winners.length;
   fairShare += 1 / n;
 }
