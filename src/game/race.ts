@@ -6,6 +6,7 @@
 // (dice come from the seeded RNG stored in state). This lets choices pause anywhere, nested to any depth.
 
 import type { PowerHooks, RacerDef } from "./defs";
+import { racerEmoji, racerName } from "./names";
 import { RACERS, ROSTER_IDS } from "./racers";
 import { rollD6 } from "./rng";
 import { FEATURES } from "./tracks/features";
@@ -54,7 +55,7 @@ export class Ctx {
     return RACERS[power];
   }
   name(id: RacerId): string {
-    return RACERS[id]?.name ?? id;
+    return racerName(id, this.s.race?.racers[id]?.partner);
   }
   /** Possessive: "Jitters'" / "Pep's". */
   poss(id: RacerId): string {
@@ -115,29 +116,49 @@ export class Ctx {
   setMem(holder: RacerId, key: string, v: unknown) {
     this.r(holder).mem[key] = v;
   }
-  /** Power ids a racer currently has: its own, any borrowed one, and Mimic's live copy. */
-  powersOf(id: RacerId): string[] {
+  /** Power ids a racer has of its own: its racer, its Tag Team partner, and any borrowed power. */
+  ownPowers(id: RacerId): string[] {
     const rs = this.r(id);
     const out = [rs.id];
-    if (rs.extra) out.push(rs.extra);
+    if (rs.partner) out.push(rs.partner);
+    if (rs.extra && !out.includes(rs.extra)) out.push(rs.extra);
+    return out;
+  }
+  /** Power ids a racer currently has: its own (see ownPowers) plus Mimic's live copy. */
+  powersOf(id: RacerId): string[] {
+    const out = this.ownPowers(id);
+    const rs = this.r(id);
     if (out.includes("mimic") && rs.copyOf && this.validMimicTarget(id, rs.copyOf)) {
-      const p = this.primaryPower(rs.copyOf);
-      if (p && !out.includes(p)) out.push(p);
+      for (const p of this.lentPowers(rs.copyOf)) if (!out.includes(p)) out.push(p);
     }
     return out;
   }
   has(id: RacerId, power: string): boolean {
     return this.powersOf(id).includes(power);
   }
-  /** The power another racer would lend to a copier. */
-  primaryPower(id: RacerId): string | null {
+  /**
+   * The powers a racer would lend to a copier (Mimic): its racer's power and its partner's, with a
+   * borrower (Mystery Box, Echo) replaced by what it borrowed. Mimic itself lends nothing.
+   */
+  lentPowers(id: RacerId): string[] {
     const rs = this.r(id);
-    const p = rs.extra ?? rs.id;
-    return p === "mimic" ? null : p;
+    const out: string[] = [];
+    for (const m of [rs.id, rs.partner]) {
+      if (!m) continue;
+      const p = (m === "mysterybox" || m === "echo") && rs.extra ? rs.extra : m;
+      if (p !== "mimic" && !out.includes(p)) out.push(p);
+    }
+    return out;
+  }
+  /** Lent powers' names, for prompts and the log: "Showboat" or "Ha-Ha! + Long Strides". */
+  lentPowerNames(id: RacerId): string {
+    return this.lentPowers(id)
+      .map((p) => RACERS[p].power)
+      .join(" + ");
   }
   mimicCandidates(id: RacerId): RacerId[] {
     const leaders = this.leaders();
-    return leaders.filter((l) => l !== id && this.primaryPower(l));
+    return leaders.filter((l) => l !== id && this.lentPowers(l).length > 0);
   }
   validMimicTarget(id: RacerId, target: RacerId): boolean {
     return this.onTrack(id) && this.onTrack(target) && this.mimicCandidates(id).includes(target);
@@ -247,7 +268,7 @@ export class Ctx {
   refreshMimics() {
     for (const id of this.order()) {
       const rs = this.r(id);
-      if (!(rs.id === "mimic" || rs.extra === "mimic")) continue;
+      if (!this.ownPowers(id).includes("mimic")) continue;
       const cands = this.mimicCandidates(id);
       // Ask whenever a tie forms or the group of tied leaders changes, even if the current copy is still among them.
       const setKey = cands.slice().sort().join(",");
@@ -260,10 +281,10 @@ export class Ctx {
           racer: id,
           tag: "mimic",
           prompt: `${this.name(id)}: the lead is tied. Whose power do you copy?`,
-          options: ordered.map((o) => {
-            const d = RACERS[this.primaryPower(o)!];
-            return { id: o, label: `${RACERS[o].emoji} ${this.name(o)}: ${d.power}${o === rs.copyOf ? " (current)" : ""}` };
-          }),
+          options: ordered.map((o) => ({
+            id: o,
+            label: `${racerEmoji(o, this.r(o).partner)} ${this.name(o)}: ${this.lentPowerNames(o)}${o === rs.copyOf ? " (current)" : ""}`,
+          })),
         });
       } else if (rs.copyOf && cands.includes(rs.copyOf)) next = rs.copyOf;
       else if (cands.length === 1) next = cands[0];
@@ -272,7 +293,7 @@ export class Ctx {
       if (next !== (rs.copyOf ?? null)) {
         rs.copyOf = next;
         if (next)
-          this.log(`${this.name(id)} now copies ${this.poss(next)} ${RACERS[this.primaryPower(next)!].power}`, "power", {
+          this.log(`${this.name(id)} now copies ${this.poss(next)} ${this.lentPowerNames(next)}`, "power", {
             power: { holder: id, power: "mimic" },
           });
         else this.log(`${this.name(id)} has no one to copy`, "power");

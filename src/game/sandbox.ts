@@ -11,6 +11,8 @@ export interface SandboxRacer {
   pos?: number;
   tripped?: boolean;
   extra?: string;
+  /** Tag Team: a second racer combined into this one. */
+  partner?: RacerId;
 }
 
 export type Answerer = (p: Pending) => string | undefined;
@@ -40,17 +42,24 @@ export class Sandbox {
     const n = list.length;
     const rs: Record<RacerId, RacerState> = {};
     list.forEach((r, i) => {
-      rs[r.id] = { id: r.id, owner: i, pos: r.pos ?? 0, status: "track", tripped: !!r.tripped, extra: r.extra, mem: {} };
+      rs[r.id] = { id: r.id, owner: i, pos: r.pos ?? 0, status: "track", tripped: !!r.tripped, extra: r.extra, partner: r.partner, mem: {} };
     });
     this.s = {
+      id: "sandbox",
       players: list.map((r) => ({ name: `P${r.id}`, kind: "ai" })),
       settings: { trackId: opts.trackId ?? Sandbox.defaultTrack, races: 2 },
       scoring: DEFAULT_SCORING,
       phase: "race",
       scores: list.map(() => 0),
-      draft: { revealed: list.map((r) => r.id), rolloff: [], order: [], pickIdx: 0, hands: list.map((r) => [r.id]) },
-      used: list.map((r) => [r.id]),
-      picks: list.map((r) => r.id),
+      draft: {
+        revealed: list.flatMap((r) => [r.id, ...(r.partner ? [r.partner] : [])]),
+        rolloff: [],
+        order: [],
+        pickIdx: 0,
+        hands: list.map((r) => [r.id, ...(r.partner ? [r.partner] : [])]),
+      },
+      used: list.map((r) => [r.id, ...(r.partner ? [r.partner] : [])]),
+      picks: list.map((r) => [r.id, ...(r.partner ? [r.partner] : [])]),
       race: {
         index: opts.raceIndex ?? 0,
         order: list.map((_, i) => i),

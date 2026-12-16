@@ -42,3 +42,12 @@ export function isRepeatCallout(log: LogEntry[], k: number): boolean {
 export function calloutMs(slow: boolean, repeat: boolean): number {
   return (slow ? CALLOUT_SLOW_MS : CALLOUT_MS) * (repeat ? CALLOUT_REPEAT_FACTOR : 1);
 }
+
+/** The lineup intro at the start of a race: each racer slides in, then the lineup holds briefly. */
+export function introStaggerMs(slow: boolean): number {
+  return slow ? 1400 : 900;
+}
+/** Total intro time; the full lineup then stays up long enough to read everyone's powers. */
+export function introMs(racers: number, slow: boolean): number {
+  return 600 + racers * introStaggerMs(slow) + (slow ? 6000 : 3500);
+}

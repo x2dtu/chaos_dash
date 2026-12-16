@@ -5,7 +5,10 @@ import { RACERS } from "../../../src/game/racers";
 import { FEATURES } from "../../../src/game/tracks/features";
 import { getTrack, layoutTrack, rotateLayout, type TrackLayout } from "../../../src/game/tracks";
 import { computeHints, type Hints } from "../../../src/game/hints";
-import { calloutMs, isRepeatCallout } from "../../../src/game/pacing";
+import { calloutMs, introMs, introStaggerMs, isRepeatCallout } from "../../../src/game/pacing";
+import { racerName } from "../../../src/game/names";
+
+const possessive = (n: string) => (n.endsWith("s") ? `${n}'` : `${n}'s`);
 import type { Action, LogEntry, MatchView, RaceState } from "../../../src/game/types";
 import type { RoomUpdate } from "../../../src/server/protocol";
 import { Die, playerColor, RacerCard, RacerIcon, racerTitle, Token } from "./ui";
@@ -51,7 +54,12 @@ export default function Game({ update }: { update: RoomUpdate }) {
   const send = async (a: Action) => setError((await act(a)) ?? "");
   const spectator = g.you < 0;
   const slow = update.lobby.settings.slowAi !== false;
-  const pb = usePlayback(g.log, slow);
+  // Lineup intro: playback pauses on a race's opening entry until its intro has played (or been skipped).
+  // Intros already in the log when this screen opened (joining mid-race, refresh) don't replay.
+  const [introsDone, setIntrosDone] = useState<Set<number>>(() => new Set(g.log.filter((l) => l.intro).map((l) => l.i)));
+  const pendingIntro = g.log.find((l) => l.intro && !introsDone.has(l.i)) ?? null;
+  const pb = usePlayback(g.log, slow, pendingIntro?.i ?? null);
+  const showIntro = !!pendingIntro && pb.shown >= pendingIntro.i && !!g.race && (g.phase === "race" || g.phase === "results");
 
   return (
     <main className="game">
@@ -79,6 +87,9 @@ export default function Game({ update }: { update: RoomUpdate }) {
       {g.phase === "pick" && <Pick g={g} send={send} />}
       {(g.phase === "race" || g.phase === "results") && <Race g={g} send={send} afk={update.afkDeadline ?? null} pb={pb} slow={slow} />}
       {g.phase === "done" && <Done g={g} isHost={update.lobby.isHost} />}
+      {showIntro && pendingIntro && (
+        <RaceIntro key={pendingIntro.i} g={g} slow={slow} onDone={() => setIntrosDone((d) => new Set(d).add(pendingIntro.i))} />
+      )}
     </main>
   );
 }
@@ -119,8 +130,9 @@ function Scoreboard({ g, shown, lobby }: { g: MatchView; shown: number; lobby: R
               {i === g.you && " (you)"}
             </span>
             {racer && (
-              <span className="inline-icon" title={racerTitle(racer.id, racer.extra)}>
+              <span className="inline-icon" title={racerTitle(racer.id, racer.extra, racer.partner)}>
                 <RacerIcon id={racer.id} />
+                {racer.partner && <RacerIcon id={racer.partner} />}
               </span>
             )}
             <b className="pts">{g.scores[i] - unplayed[i]}</b>
@@ -212,27 +224,54 @@ function Draft({ g, send }: { g: MatchView; send: (a: Action) => void }) {
 function Pick({ g, send }: { g: MatchView; send: (a: Action) => void }) {
   const me = g.you;
   const mine = me >= 0 ? g.draft.hands[me] : [];
-  const myPick = me >= 0 ? g.picks[me] : null;
+  const myPick = me >= 0 && Array.isArray(g.picks[me]) ? (g.picks[me] as string[]) : null;
+  const want = g.settings.duo ? 2 : 1;
+  // Tag Team: choose two cards, then lock them in. Selection stays local until sent.
+  const [chosen, setChosen] = useState<string[]>([]);
+  const toggle = (id: string) => {
+    if (want === 1) return send({ type: "pick", racers: [id] });
+    setChosen((c) => (c.includes(id) ? c.filter((x) => x !== id) : c.length < want ? [...c, id] : [c[1], id]));
+  };
+  const heading =
+    me < 0
+      ? "Players are picking racers…"
+      : myPick
+        ? "Locked in. Waiting for the others…"
+        : want === 1
+          ? `Pick your racer for race ${g.results.length + 1}`
+          : `Pick 2 racers to combine for race ${g.results.length + 1}`;
   return (
     <section className="panel">
-      <h2>{me < 0 ? "Players are picking racers…" : myPick ? "Locked in. Waiting for the others…" : `Pick your racer for race ${g.results.length + 1}`}</h2>
-      <p className="muted">Picks are secret until everyone has chosen.</p>
+      <h2>{heading}</h2>
+      <p className="muted">
+        Picks are secret until everyone has chosen.
+        {want === 2 && " Your two racers run as one token with both powers."}
+      </p>
       <div className="cards">
         {mine.map((id) => {
           const used = g.used[me].includes(id);
+          const picked = myPick?.includes(id) ?? false;
+          const sel = picked || chosen.includes(id);
           return (
             <RacerCard
               key={id}
               id={id}
               owner={me}
               dim={used}
-              selected={myPick === id}
-              note={used ? "Already raced" : myPick === id ? "Your pick" : undefined}
-              onClick={!myPick && !used ? () => send({ type: "pick", racer: id }) : undefined}
+              selected={sel}
+              note={used ? "Already raced" : picked ? "Your pick" : sel ? "Selected" : undefined}
+              onClick={!myPick && !used ? () => toggle(id) : undefined}
             />
           );
         })}
       </div>
+      {want === 2 && !myPick && me >= 0 && (
+        <div className="row lock-in">
+          <button className="primary big" disabled={chosen.length !== 2} onClick={() => send({ type: "pick", racers: chosen })}>
+            {chosen.length === 2 ? `Lock in ${racerName(chosen[0], chosen[1])}` : `Select ${2 - chosen.length} more`}
+          </button>
+        </div>
+      )}
       <div className="pick-status">
         {g.players.map((p, i) => (
           <span key={i} className="snake-chip" style={{ borderColor: playerColor(i) }}>
@@ -275,7 +314,7 @@ function ResultTable({ g, index }: { g: MatchView; index: number }) {
       <ol>
         {r.places.map((pl) => (
           <li key={pl.racer}>
-            <Token id={pl.racer} owner={pl.owner} small /> {RACERS[pl.racer].name} ({g.players[pl.owner].name}){" "}
+            <Token id={pl.racer} partner={pl.partner} owner={pl.owner} small /> {racerName(pl.racer, pl.partner)} ({g.players[pl.owner].name}){" "}
             <span className="muted">{pl.place ? ordinal(pl.place) : pl.out ? "knocked out" : `space ${pl.pos}`}</span>
           </li>
         ))}
@@ -289,7 +328,8 @@ function ResultTable({ g, index }: { g: MatchView; index: number }) {
 const DELAYS: Record<string, number> = { turn: 300, die: 650, move: 480, power: 520, track: 450, points: 350, system: 450 };
 
 /** Plays new log entries one at a time so chains are readable. Returns the index of the last entry shown. */
-function usePlayback(log: LogEntry[], slow: boolean) {
+/** `stopAt`: don't play past this log entry (used to hold on a race's opening while its intro plays). */
+function usePlayback(log: LogEntry[], slow: boolean, stopAt: number | null = null) {
   const latest = log.length ? log[log.length - 1].i : -1;
   const [shown, setShown] = useState(latest);
   const latestRef = useRef(latest);
@@ -304,9 +344,10 @@ function usePlayback(log: LogEntry[], slow: boolean) {
       if (shown > latest) setShown(latest); // the log was rewound (replayed segment)
       return;
     }
+    if (stopAt !== null && shown >= stopAt) return;
     const backlog = latest - shown;
     if (backlog > 40) {
-      setShown(latest - 12);
+      setShown(Math.min(latest - 12, stopAt ?? Infinity));
       return;
     }
     const k = log.findIndex((l) => l.i === shown);
@@ -320,7 +361,7 @@ function usePlayback(log: LogEntry[], slow: boolean) {
     const wait = Math.max(0, target - (Date.now() - shownAt.current));
     const t = setTimeout(() => setShown((s) => Math.min(latestRef.current, s + 1)), wait);
     return () => clearTimeout(t);
-  }, [shown, latest, log, slow]);
+  }, [shown, latest, log, slow, stopAt]);
   return { shown, caughtUp: shown >= latest, skip: () => setShown(latest) };
 }
 type Playback = ReturnType<typeof usePlayback>;
@@ -425,6 +466,7 @@ function Race({ g, send, afk, pb, slow }: { g: MatchView; send: (a: Action) => v
                     <Token
                       key={id}
                       id={id}
+                      partner={race.racers[id].partner}
                       owner={race.racers[id].owner}
                       tripped={trippedOf(id)}
                       title={tokenTitle(g, race, id)}
@@ -440,7 +482,7 @@ function Race({ g, send, afk, pb, slow }: { g: MatchView; send: (a: Action) => v
             <span className="cell-num">FINISH</span>
             <div className="cell-tokens">
               {(byCell.get(track.length) ?? []).map((id) => (
-                <Token key={id} id={id} owner={race.racers[id].owner} title={tokenTitle(g, race, id)} small />
+                <Token key={id} id={id} partner={race.racers[id].partner} owner={race.racers[id].owner} title={tokenTitle(g, race, id)} small />
               ))}
             </div>
           </div>
@@ -535,8 +577,8 @@ function arrowIcon(layout: TrackLayout, i: number, v: number) {
 
 function tokenTitle(g: MatchView, race: RaceState, id: string) {
   const r = race.racers[id];
-  let t = `${racerTitle(id, r.extra)}\nPlayer: ${g.players[r.owner].name}`;
-  if (r.copyOf) t += `\nCopying: ${RACERS[r.copyOf].name}`;
+  let t = `${racerTitle(id, r.extra, r.partner)}\nPlayer: ${g.players[r.owner].name}`;
+  if (r.copyOf) t += `\nCopying: ${racerName(r.copyOf, race.racers[r.copyOf]?.partner)}`;
   if (r.tripped) t += "\nTripped: skips the next main move";
   return t;
 }
@@ -601,7 +643,7 @@ function Center({
             dice.dice.map((d, k) => (
               <div key={k} className="die-with-token">
                 <Die face={d.face} rollKey={dice.i} size={compact ? (dice.dice!.length > 1 ? 36 : 44) : dice.dice!.length > 1 ? 52 : 64} />
-                {dice.dice!.length > 1 && race.racers[d.racer] && <Token id={d.racer} owner={race.racers[d.racer].owner} small />}
+                {dice.dice!.length > 1 && race.racers[d.racer] && <Token id={d.racer} partner={race.racers[d.racer].partner} owner={race.racers[d.racer].owner} small />}
               </div>
             ))
           ) : (
@@ -619,9 +661,9 @@ function Center({
         )}
         {current && (
           <div className="now">
-            <Token id={current.id} owner={current.owner} />
+            <Token id={current.id} partner={current.partner} owner={current.owner} />
             <span>
-              {RACERS[current.id].name.endsWith("s") ? `${RACERS[current.id].name}'` : `${RACERS[current.id].name}'s`} turn
+              {possessive(racerName(current.id, current.partner))} turn
               <br />
               <span className="muted">{g.players[current.owner].name}</span>
             </span>
@@ -689,7 +731,8 @@ function TurnOrder({ g, race }: { g: MatchView; race: RaceState }) {
         return (
           <span key={p} className={`snake-chip ${race.current === r.id ? "now" : ""} ${r.status !== "track" ? "done" : ""}`} style={{ borderColor: playerColor(p) }}>
             {k > 0 && "→ "}
-            <RacerIcon id={r.id} /> {RACERS[r.id].name}
+            <RacerIcon id={r.id} />
+            {r.partner && <RacerIcon id={r.partner} />} {racerName(r.id, r.partner)}
           </span>
         );
       })}
@@ -713,16 +756,16 @@ function PowerCallout({ entry, race }: { entry: LogEntry; race: RaceState }) {
   const h = race.racers[holder];
   const def = RACERS[power];
   if (!h || !def) return null;
-  const copied = power !== holder;
+  const copied = power !== holder && power !== h.partner;
   // The title already names the racer and power, so drop a leading "Pep's Pep Talk: ".
   const idx = entry.text.indexOf(`${def.power}: `);
   const text = idx >= 0 && idx < 40 ? entry.text.slice(idx + def.power.length + 2) : entry.text;
   return (
     <div key={entry.i} className="ask callout" style={{ borderColor: playerColor(h.owner), boxShadow: `0 0 18px ${playerColor(h.owner)}55` }}>
       <div className="callout-head">
-        <Token id={holder} owner={h.owner} />
+        <Token id={holder} partner={h.partner} owner={h.owner} />
         <div className="callout-title">
-          {RACERS[holder].name} · <span className="callout-power">{def.power}</span>
+          {racerName(holder, h.partner)} · <span className="callout-power">{def.power}</span>
           {copied && <span className="muted small"> (from {def.name})</span>}
         </div>
       </div>
@@ -783,20 +826,22 @@ function Lineup({
         const guess = race.turn?.flags[`guess:${r.id}`];
         return (
           <div key={r.id} className={`lineup-row ${race.current === r.id ? "current" : ""} ${r.status !== "track" ? "gone" : ""}`} title={tokenTitle(g, race, r.id)}>
-            <Token id={r.id} owner={p} tripped={trippedOf(r.id)} badges={hints.badges[r.id]} />
+            <Token id={r.id} partner={r.partner} owner={p} tripped={trippedOf(r.id)} badges={hints.badges[r.id]} />
             <div className="lineup-text">
               <div>
-                <b>{d.name}</b> <span className="muted">({g.players[p].name})</span> <span className="lineup-status">{status}</span>
+                <b>{racerName(r.id, r.partner)}</b> <span className="muted">({g.players[p].name})</span> <span className="lineup-status">{status}</span>
               </div>
-              <div className="small">
-                <b>{d.power}:</b> {d.text}
-              </div>
+              {[d, ...(r.partner && RACERS[r.partner] ? [RACERS[r.partner]] : [])].map((x) => (
+                <div key={x.id} className="small">
+                  {r.partner && <RacerIcon id={x.id} />} <b>{x.power}:</b> {x.text}
+                </div>
+              ))}
               {r.extra && RACERS[r.extra] && (
                 <div className="small borrowed">
                   + <RacerIcon id={r.extra} /> <b>{RACERS[r.extra].power}:</b> {RACERS[r.extra].text}
                 </div>
               )}
-              {r.copyOf && RACERS[r.copyOf] && <div className="small borrowed">🪞 copying {RACERS[r.copyOf].name}</div>}
+              {r.copyOf && RACERS[r.copyOf] && <div className="small borrowed">🪞 copying {racerName(r.copyOf, race.racers[r.copyOf]?.partner)}</div>}
               {oracle && RACERS[oracle] && <div className="small borrowed">🔮 foresees <RacerIcon id={oracle} /> {RACERS[oracle].name} winning</div>}
               {guess !== undefined && <div className="small borrowed">🎓 called a {String(guess)} this turn</div>}
               {(hints.badges[r.id] ?? []).map((b, k) => (
@@ -894,6 +939,60 @@ function PointsTable({ g, index }: { g: MatchView; index: number }) {
         ))}
       </tbody>
     </table>
+  );
+}
+
+/** Start-of-race lineup: each racer slides in, in turn order, then the overlay fades out. Click to skip. */
+function RaceIntro({ g, slow, onDone }: { g: MatchView; slow: boolean; onDone: () => void }) {
+  const race = g.race!;
+  const track = getTrack(g.settings.trackId);
+  const total = introMs(race.order.length, slow);
+  const stagger = introStaggerMs(slow);
+  const done = useRef(onDone);
+  done.current = onDone;
+  useEffect(() => {
+    const t = setTimeout(() => done.current(), total);
+    return () => clearTimeout(t);
+  }, [total]);
+  const first = race.order[0];
+  return (
+    <div className="intro-overlay" style={{ animationDelay: `${total - 450}ms` }} onClick={onDone} role="dialog" aria-label="Race lineup">
+      <div className="intro-box">
+        <div className="intro-title">
+          Race {race.index + 1} of {g.settings.races} · {track.name}
+        </div>
+        <div className="intro-sub">
+          <span style={{ color: playerColor(first) }}>{g.players[first].name}</span> goes first
+          {race.index === 0 ? " (won the roll-off)" : " (farthest behind last race)"}
+        </div>
+        <div className="intro-lineup">
+          {race.order.map((p, k) => {
+            const r = Object.values(race.racers).find((x) => x.owner === p);
+            if (!r) return null;
+            const defs = [RACERS[r.id], ...(r.partner && RACERS[r.partner] ? [RACERS[r.partner]] : [])];
+            return (
+              <div key={p} className="intro-racer" style={{ animationDelay: `${250 + k * stagger}ms`, borderColor: playerColor(p) }}>
+                <div className="intro-pos" style={{ background: playerColor(p) }}>
+                  {k + 1}
+                </div>
+                <Token id={r.id} partner={r.partner} owner={p} />
+                <div className="intro-name">{racerName(r.id, r.partner)}</div>
+                <div className="intro-player" style={{ color: playerColor(p) }}>
+                  {g.players[p].name}
+                  {p === g.you && " (you)"}
+                </div>
+                {defs.map((d) => (
+                  <div key={d.id} className="intro-power">
+                    <b>{d.power}:</b> {d.text}
+                  </div>
+                ))}
+              </div>
+            );
+          })}
+        </div>
+        <div className="intro-skip muted">click anywhere to skip</div>
+      </div>
+    </div>
   );
 }
 

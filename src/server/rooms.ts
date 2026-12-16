@@ -1,7 +1,7 @@
 import type { Server, Socket } from "socket.io";
 import { answerPending, chooseAction } from "../game/ai";
 import { actingPlayers, applyAction, clampSettings, createMatch, MAX_PLAYERS, MIN_PLAYERS, viewFor } from "../game/match";
-import { calloutMs, isRepeatCallout } from "../game/pacing";
+import { calloutMs, introMs, isRepeatCallout } from "../game/pacing";
 import { smartAnswer } from "../game/smart";
 import type { Action, MatchSettings, MatchState } from "../game/types";
 import type { LobbyView, RoomUpdate } from "./protocol";
@@ -75,8 +75,9 @@ function validAction(a: unknown): a is Action {
   const str = (v: unknown) => typeof v === "string" && v.length > 0 && v.length <= 64;
   switch (x.type) {
     case "draft":
-    case "pick":
       return str(x.racer);
+    case "pick":
+      return Array.isArray(x.racers) && x.racers.length >= 1 && x.racers.length <= 2 && x.racers.every(str);
     case "answer":
       return str(x.option);
     case "ready":
@@ -142,8 +143,10 @@ export function registerRooms(io: Server) {
       const pace = slow ? PACE.slow : PACE.normal;
       // Wait for clients to play back what the last action produced; power callouts take longer (same rules as Game.tsx).
       let playback = 0;
-      for (let k = Math.max(0, room.logSeen); k < g.log.length; k++)
+      for (let k = Math.max(0, room.logSeen); k < g.log.length; k++) {
         playback += g.log[k].power ? calloutMs(slow, isRepeatCallout(g.log, k)) : pace.perEntry;
+        if (g.log[k].intro) playback += introMs(g.players.length, slow); // clients show the lineup intro first
+      }
       const delay = g.phase === "race" ? Math.min(pace.max, pace.base + playback) : pace.other;
       room.aiTimer = setTimeout(() => {
         room.aiTimer = null;

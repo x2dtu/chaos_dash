@@ -6,7 +6,10 @@ export const echo: RacerDef = {
   power: "Encore",
   text: "Before my race, I may choose a racer that won an earlier race and use their power this race. (Race 1: no power.)",
   beforeRace(c, self) {
-    const winners = [...new Set(c.s.results.flatMap((r) => r.winners))].filter((id) => id !== "echo" && RACERS[id]);
+    // A combined (Tag Team) winner offers both of its racers' powers.
+    const winners = [
+      ...new Set(c.s.results.flatMap((r) => r.places.filter((pl) => pl.place === 1).flatMap((pl) => [pl.racer, ...(pl.partner ? [pl.partner] : [])]))),
+    ].filter((id) => id !== "echo" && !c.ownPowers(self).includes(id) && RACERS[id]);
     if (!winners.length) return;
     const a = c.ask(c.r(self).owner, {
       racer: self,

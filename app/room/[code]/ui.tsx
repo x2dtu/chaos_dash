@@ -17,10 +17,11 @@ export function RacerIcon({ id, size = "1em" }: { id: RacerId; size?: string }) 
   return <>{r.emoji}</>;
 }
 
-export function racerTitle(id: RacerId, extra?: string) {
+export function racerTitle(id: RacerId, extra?: string, partner?: RacerId) {
   const r = RACERS[id];
   if (!r) return id;
   let t = `${r.name} — ${r.power}: ${r.text}`;
+  if (partner && RACERS[partner]) t += `\n${RACERS[partner].name} — ${RACERS[partner].power}: ${RACERS[partner].text}`;
   if (extra && RACERS[extra]) t += `\nBorrowed: ${RACERS[extra].name}'s ${RACERS[extra].power}: ${RACERS[extra].text}`;
   return t;
 }
@@ -77,6 +78,7 @@ export function Token({
   title,
   small,
   badges,
+  partner,
 }: {
   id: RacerId;
   owner: number;
@@ -84,13 +86,31 @@ export function Token({
   title?: string;
   small?: boolean;
   badges?: Hint[];
+  /** Tag Team: the second racer in this token (drawn as two halves). */
+  partner?: RacerId;
 }) {
   const r = RACERS[id];
-  const t = [title ?? racerTitle(id), ...(badges ?? []).map((b) => `${b.icon} ${b.label}`)].join("\n");
+  const p = partner ? RACERS[partner] : undefined;
+  const t = [title ?? racerTitle(id, undefined, partner), ...(badges ?? []).map((b) => `${b.icon} ${b.label}`)].join("\n");
+  const background = p ? `linear-gradient(90deg, ${r?.color} 50%, ${p.color} 50%)` : r?.color;
   return (
     <span className="token-wrap" title={t}>
-      <span className={`token ${tripped ? "tripped" : ""} ${small ? "small" : ""}`} style={{ background: r?.color, boxShadow: `0 0 0 3px ${playerColor(owner)}` }}>
-        <RacerIcon id={id} size="82%" />
+      <span
+        className={`token ${tripped ? "tripped" : ""} ${small ? "small" : ""} ${p ? "duo" : ""}`}
+        style={{ background, boxShadow: `0 0 0 3px ${playerColor(owner)}` }}
+      >
+        {p ? (
+          <>
+            <span className="half">
+              <RacerIcon id={id} size="100%" />
+            </span>
+            <span className="half">
+              <RacerIcon id={partner!} size="100%" />
+            </span>
+          </>
+        ) : (
+          <RacerIcon id={id} size="82%" />
+        )}
       </span>
       {badges && badges.length > 0 && <span className="token-badges">{badges.map((b) => b.icon).join("")}</span>}
     </span>

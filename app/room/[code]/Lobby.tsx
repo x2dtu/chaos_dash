@@ -68,6 +68,15 @@ export default function Lobby({ lobby }: { lobby: LobbyView }) {
             {TRACKS[settings.trackId]?.name}, {settings.races} races. Waiting for the host to start…
           </p>
         )}
+        <h3>Mode</h3>
+        {isHost ? (
+          <label className="check">
+            <input type="checkbox" checked={!!settings.duo} onChange={(e) => socket.emit("room:settings", { duo: e.target.checked })} />
+            👯 Tag Team: draft 4 racers each; every race you pick 2 and they run as one racer with both powers
+          </label>
+        ) : (
+          <p>{settings.duo ? "👯 Tag Team mode: each racer combines two racers' powers." : "Classic: one racer per race."}</p>
+        )}
         <h3>Pace</h3>
         {isHost ? (
           <label className="check">
@@ -77,7 +86,7 @@ export default function Lobby({ lobby }: { lobby: LobbyView }) {
         ) : (
           <p>{settings.slowAi !== false ? "🐢 Slow AI is on." : "🐇 Slow AI is off."}</p>
         )}
-        <p className="muted">3 or more players is the intended experience. Each player drafts 2 racers.</p>
+        <p className="muted">3 or more players is the intended experience. Each player drafts {settings.duo ? 4 : 2} racers.</p>
 
         {isHost && (
           <button className="primary big" disabled={lobby.seats.length < MIN_PLAYERS} onClick={start}>

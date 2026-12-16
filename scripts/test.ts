@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { computeHints } from "../src/game/hints";
 import { isRepeatCallout } from "../src/game/pacing";
 import { smartChoice } from "../src/game/smart";
-import { applyAction, createMatch, pointsBreakdown, resumeSegment, runSegment, viewFor } from "../src/game/match";
+import { advance, applyAction, createMatch, pointsBreakdown, resumeSegment, runSegment, viewFor } from "../src/game/match";
 import { ROSTER_IDS } from "../src/game/racers";
 import { Sandbox } from "../src/game/sandbox";
 import { TRACKS } from "../src/game/tracks";
@@ -436,7 +436,7 @@ test("Crasher: warp to a space with exactly 2 racers", () => {
   assert.equal(sb.pos("crasher"), 13);
 });
 test("Echo: borrow an earlier winner's power in race 2", () => {
-  const results = [{ index: 0, places: [], points: [], winners: ["stilts"], farthestBehind: 0 }];
+  const results = [{ index: 0, places: [{ racer: "stilts", owner: 1, place: 1, out: false, pos: 30 }], points: [], winners: ["stilts"], farthestBehind: 0 }];
   const sb = new Sandbox(["echo", "referee"], { raceIndex: 1, results }).answer("stilts");
   sb.setup();
   assert.equal(sb.r("echo").extra, "stilts");
@@ -592,6 +592,65 @@ test("smart AI: look-ahead never changes the real game", () => {
   assert.equal(JSON.stringify(sb.s), before);
 });
 
+// ---------- Tag Team mode (two racers combined) ----------
+test("Tag Team: a combined racer has both powers (Stilts' 5 and Razz's Ha-Ha!)", () => {
+  const sb = new Sandbox([{ id: "stilts", partner: "razz" }, { id: "echo", pos: 10, tripped: true }]);
+  sb.turn("echo"); // Echo skips its main move, ends within 1 of its start: Razz's Ha-Ha! moves the pair +2
+  assert.equal(sb.pos("stilts"), 2);
+  assert.match(sb.logText(), /Stilts & Razz's Ha-Ha!/);
+  sb.answer("alt:stilts:5");
+  sb.turn("stilts");
+  assert.ok(sb.asked.some((p) => p.tag === "roll" && p.options.some((o) => o.id === "alt:stilts:5")), "Long Strides offered");
+  assert.equal(sb.pos("stilts"), 7, "2 + 5");
+});
+test("Tag Team: both powers' modifiers stack (Dash's +2 and Zeppo's +3)", () => {
+  const sb = new Sandbox([{ id: "dash", partner: "zeppo" }, { id: "echo", pos: 10 }]).dice(1);
+  sb.turn("dash");
+  assert.equal(sb.pos("dash"), 6);
+});
+test("Tag Team: Mimic copying a combined leader gets both powers", () => {
+  const sb = new Sandbox(["mimic", { id: "dash", partner: "sludge", pos: 10 }, "echo"]).dice(3);
+  sb.turn("mimic"); // 3 + 2 (copied Showboat) − 1 (the real Sludge slows Mimic)
+  assert.equal(sb.r("mimic").copyOf, "dash");
+  assert.equal(sb.pos("mimic"), 4);
+  assert.match(sb.logText(), /now copies Dash & Sludge's Showboat \+ Sticky Floor/);
+});
+test("Tag Team: Echo can copy either power of a combined winner", () => {
+  const results = [
+    { index: 0, places: [{ racer: "stilts", partner: "razz", owner: 1, place: 1, out: false, pos: 30 }], points: [], winners: ["stilts"], farthestBehind: 0 },
+  ];
+  const sb = new Sandbox(["echo", "referee"], { raceIndex: 1, results }).answer("razz");
+  sb.setup();
+  const ask = sb.asked.find((p) => p.tag === "echo")!;
+  assert.deepEqual(ask.options.map((o) => o.id), ["skip", "stilts", "razz"]);
+  assert.equal(sb.r("echo").extra, "razz");
+});
+test("Tag Team match: draft 4 each, pick 2 secretly, they race as one token; race 2 picks itself", () => {
+  const players = ["A", "B", "C"].map((name) => ({ name, kind: "human" as const }));
+  const s = createMatch(players, { trackId: "fern-gully", races: 2, duo: true }, 21);
+  assert.equal(s.draft.revealed.length, 12);
+  assert.equal(s.draft.order.length, 12);
+  for (const p of s.draft.order) applyAction(s, p, { type: "draft", racer: s.draft.revealed.find((id) => !s.draft.hands.flat().includes(id))! });
+  assert.ok(s.draft.hands.every((h) => h.length === 4));
+  assert.equal(applyAction(s, 0, { type: "pick", racers: [s.draft.hands[0][0]] }), "Pick 2 different racers.");
+  assert.equal(applyAction(s, 0, { type: "pick", racers: [s.draft.hands[0][0], s.draft.hands[0][0]] }), "Pick 2 different racers.");
+  assert.equal(applyAction(s, 0, { type: "pick", racers: [s.draft.hands[0][0], s.draft.hands[1][0]] }), "You can't pick that racer.");
+  for (let p = 0; p < 3; p++) assert.equal(applyAction(s, p, { type: "pick", racers: s.draft.hands[p].slice(0, 2) }), null);
+  assert.equal(s.phase, "race");
+  const tokens = Object.values(s.race!.racers);
+  assert.equal(tokens.length, 3, "one token per player");
+  for (const t of tokens) assert.equal(t.partner, s.draft.hands[t.owner][1]);
+  // Race 2: each player has exactly 2 racers left, so they're picked automatically.
+  s.race!.over = true;
+  s.pending = null;
+  s.seg = null;
+  advance(s);
+  s.ready = [true, true, true];
+  applyAction(s, 0, { type: "ready" });
+  assert.equal(s.phase, "race");
+  for (const t of Object.values(s.race!.racers)) assert.deepEqual([t.id, t.partner], s.draft.hands[t.owner].slice(2));
+});
+
 // ---------- match flow ----------
 test("draft: snake order, everyone ends with 2 racers", () => {
   const players = ["A", "B", "C"].map((name) => ({ name, kind: "human" as const }));
@@ -607,14 +666,14 @@ test("secret picks stay hidden until everyone has chosen", () => {
   const players = ["A", "B", "C"].map((name) => ({ name, kind: "human" as const }));
   const s = createMatch(players, { trackId: "fern-gully", races: 2 }, 9);
   for (const p of s.draft.order) applyAction(s, p, { type: "draft", racer: s.draft.revealed.find((id) => !s.draft.hands.flat().includes(id))! });
-  applyAction(s, 0, { type: "pick", racer: s.draft.hands[0][0] });
+  applyAction(s, 0, { type: "pick", racers: [s.draft.hands[0][0]] });
   const v1 = viewFor(s, 1);
   assert.equal(v1.picks[0], "hidden");
-  assert.equal(viewFor(s, 0).picks[0], s.draft.hands[0][0]);
+  assert.deepEqual(viewFor(s, 0).picks[0], [s.draft.hands[0][0]]);
   assert.ok(!JSON.stringify(v1).includes('"rng"'));
-  assert.equal(applyAction(s, 0, { type: "pick", racer: s.draft.hands[0][1] }), "You already picked.");
-  applyAction(s, 1, { type: "pick", racer: s.draft.hands[1][0] });
-  applyAction(s, 2, { type: "pick", racer: s.draft.hands[2][0] });
+  assert.equal(applyAction(s, 0, { type: "pick", racers: [s.draft.hands[0][1]] }), "You already picked.");
+  applyAction(s, 1, { type: "pick", racers: [s.draft.hands[1][0]] });
+  applyAction(s, 2, { type: "pick", racers: [s.draft.hands[2][0]] });
   assert.equal(s.phase, "race");
   assert.ok(viewFor(s, 1).picks.every((p) => p && p !== "hidden"));
 });

@@ -17,6 +17,8 @@ export interface ScoringConfig {
 export interface MatchSettings {
   trackId: string;
   races: number;
+  /** Tag Team mode: each player runs two racers combined into one token (both powers), and drafts twice as many. */
+  duo?: boolean;
   /** Room pacing: AI waits longer and moves animate slower so humans can follow. Default on. */
   slowAi?: boolean;
 }
@@ -43,6 +45,8 @@ export interface RacerState {
   status: "track" | "finished" | "out";
   tripped: boolean;
   place?: number;
+  /** Tag Team mode: the second racer combined into this token. Its power is this token's too. */
+  partner?: RacerId;
   /** Power borrowed for this race (Mystery Box, Echo). */
   extra?: string;
   /** Racer currently copied (Mimic). */
@@ -101,7 +105,7 @@ export interface PointsBreakdown {
 export interface RaceResult {
   index: number;
   points: PointsBreakdown[];
-  places: { racer: RacerId; owner: PlayerIdx; place: number | null; out: boolean; pos: number }[];
+  places: { racer: RacerId; partner?: RacerId; owner: PlayerIdx; place: number | null; out: boolean; pos: number }[];
   /** Racers that finished 1st. */
   winners: RacerId[];
   /** Player whose racer finished farthest behind. */
@@ -125,6 +129,8 @@ export interface LogEntry {
   power?: { holder: RacerId; power: string };
   /** On "turn" entries: whose turn starts. */
   turnOf?: RacerId;
+  /** On a race's opening entry: clients play the lineup intro here. */
+  intro?: boolean;
 }
 
 export interface Segment {
@@ -137,6 +143,8 @@ export interface Segment {
 export type Phase = "draft" | "pick" | "race" | "results" | "done";
 
 export interface MatchState {
+  /** Unique per match (a rematch gets a new one). */
+  id: string;
   players: PlayerInfo[];
   settings: MatchSettings;
   scoring: ScoringConfig;
@@ -150,7 +158,8 @@ export interface MatchState {
     hands: RacerId[][];
   };
   used: RacerId[][];
-  picks: (RacerId | null)[];
+  /** Each player's secret pick for the coming race: one racer, or two in Tag Team mode. */
+  picks: (RacerId[] | null)[];
   race: RaceState | null;
   results: RaceResult[];
   ready: boolean[];
@@ -165,14 +174,14 @@ export interface MatchState {
 
 export type Action =
   | { type: "draft"; racer: RacerId }
-  | { type: "pick"; racer: RacerId }
+  | { type: "pick"; racers: RacerId[] }
   | { type: "answer"; option: string }
   | { type: "ready" };
 
 export type MatchView = Omit<MatchState, "seg" | "rng" | "script" | "picks"> & {
   you: PlayerIdx;
   /** Your own pick, or everyone's once revealed. Others' hidden picks are `"hidden"`. */
-  picks: (RacerId | null | "hidden")[];
+  picks: (RacerId[] | null | "hidden")[];
   acting: PlayerIdx[];
 };
 

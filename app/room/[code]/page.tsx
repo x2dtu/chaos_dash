@@ -89,7 +89,7 @@ export default function RoomPage() {
   return (
     <>
       {!connected && <div className="banner warn">Reconnecting to the server…</div>}
-      {update.game ? <Game update={update} /> : <Lobby lobby={update.lobby} />}
+      {update.game ? <Game key={update.game.id} update={update} /> : <Lobby lobby={update.lobby} />}
     </>
   );
 }

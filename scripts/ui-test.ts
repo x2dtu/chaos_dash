@@ -46,7 +46,8 @@ async function main() {
   const lobby = await page.locator(".lobby .card").boundingBox();
   const vw = page.viewportSize()!.width;
   check("lobby card is centered", !!lobby && Math.abs(lobby.x + lobby.width / 2 - vw / 2) < 4 && lobby.width < vw * 0.8);
-  check("Slow AI is on by default", await page.locator("label.check input").isChecked());
+  check("Tag Team mode is off by default", !(await page.locator("label.check", { hasText: "Tag Team" }).locator("input").isChecked()));
+  check("Slow AI is on by default", await page.locator("label.check", { hasText: "Slow AI" }).locator("input").isChecked());
   for (let i = 0; i < 3; i++) await page.click("text=Add AI racer");
   await shot(page, "1-lobby");
 
@@ -67,6 +68,15 @@ async function main() {
     await page.waitForTimeout(150);
   }
   await page.waitForSelector(".board", { timeout: 60_000 });
+  const intro = await page.waitForSelector(".intro-overlay", { timeout: 10_000 }).catch(() => null);
+  check("a lineup intro plays at the start of the race", !!intro);
+  if (intro) {
+    await page.waitForTimeout(2500);
+    await shot(page, "3a-intro");
+    check("the intro shows one card per racer", (await page.locator(".intro-racer").count()) === 4);
+    await page.waitForSelector(".intro-overlay", { state: "detached", timeout: 15_000 }).catch(() => {});
+    check("the intro goes away on its own", (await page.locator(".intro-overlay").count()) === 0);
+  }
   const track = getTrack("fern-gully");
   const layout = layoutTrack(track);
   check("board has every space plus the finish", (await page.locator(".board .cell").count()) === track.length + 1);

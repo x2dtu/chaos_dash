@@ -20,9 +20,11 @@ export function chooseAction(v: MatchView): Action | null {
     case "pick": {
       const opts = v.draft.hands[me].filter((id) => !v.used[me].includes(id));
       if (!opts.length) return null;
-      // Later races are worth more: usually save the stronger racer.
+      // Later races are worth more: usually save the stronger racer(s).
+      const want = v.settings.duo ? 2 : 1;
       const sorted = opts.slice().sort((a, b) => RACERS[a].strength - RACERS[b].strength);
-      return { type: "pick", racer: rand() < 0.7 ? sorted[0] : sorted[sorted.length - 1] };
+      const racers = rand() < 0.7 ? sorted.slice(0, want) : sorted.slice(-want);
+      return { type: "pick", racers };
     }
     case "results":
       return { type: "ready" };
@@ -41,7 +43,7 @@ function onTrack(v: MatchView, id: RacerId) {
 }
 function hasPower(v: MatchView, id: RacerId, powers: string[]) {
   const r = v.race?.racers[id];
-  return !!r && [r.id, r.extra].some((x) => !!x && powers.includes(x));
+  return !!r && [r.id, r.partner, r.extra].some((x) => !!x && powers.includes(x));
 }
 function mine(v: MatchView, id: RacerId) {
   return v.race?.racers[id]?.owner === v.you;
@@ -76,7 +78,7 @@ export function answerPending(v: MatchView): string {
     }
     case "reroll": {
       const reroll = ids.find((id) => id.startsWith("reroll:"));
-      const uphill = v.race?.racers[self]?.id === "uphill" || v.race?.racers[self]?.extra === "uphill";
+      const uphill = hasPower(v, self, ["uphill"]);
       const lastDie = v.race?.lastDie?.face ?? 3;
       if (reroll && (lastDie <= 2 || (uphill && lastDie === 6))) return reroll;
       return "keep";

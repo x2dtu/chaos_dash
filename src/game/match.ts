@@ -2,6 +2,7 @@
 // Pure and server-authoritative: applyAction validates and mutates; viewFor redacts for each viewer.
 
 import { Ctx, MAX_TURNS_PER_RACE, Pause, RaceOver, runSetup, runTurn } from "./race";
+import { racerEmoji, racerName } from "./names";
 import { RACERS, ROSTER_IDS } from "./racers";
 import { rollD6, shuffle } from "./rng";
 import { DEFAULT_TRACK, TRACKS } from "./tracks";
@@ -21,7 +22,7 @@ export const DEFAULT_SCORING: ScoringConfig = {
 
 export function clampSettings(raw: Partial<MatchSettings>): MatchSettings {
   const trackId = typeof raw.trackId === "string" && TRACKS[raw.trackId] ? raw.trackId : DEFAULT_TRACK;
-  return { trackId, races: 2, slowAi: raw.slowAi !== false };
+  return { trackId, races: 2, slowAi: raw.slowAi !== false, duo: raw.duo === true };
 }
 
 /**
@@ -43,13 +44,14 @@ export function rolloff(s: MatchState, players: number[]): { rounds: number[][];
   return { rounds, winner: live[0] };
 }
 
-function syslog(s: MatchState, text: string, kind = "system") {
-  s.log.push({ i: s.log.length, race: s.race?.index ?? -1, text, kind });
+function syslog(s: MatchState, text: string, kind = "system", extra?: { intro?: boolean }) {
+  s.log.push({ i: s.log.length, race: s.race?.index ?? -1, text, kind, ...extra });
 }
 
 export function createMatch(players: PlayerInfo[], settings: MatchSettings, seed: number, script: number[] = []): MatchState {
   const n = players.length;
   const s: MatchState = {
+    id: `${(seed >>> 0).toString(36)}-${Date.now().toString(36)}`,
     players,
     settings: clampSettings(settings),
     scoring: DEFAULT_SCORING,
@@ -68,7 +70,7 @@ export function createMatch(players: PlayerInfo[], settings: MatchSettings, seed
     script,
     winners: [],
   };
-  const perPlayer = s.settings.races;
+  const perPlayer = s.settings.races * pickCount(s);
   s.draft.revealed = shuffle(s, ROSTER_IDS).slice(0, perPlayer * n);
   const ro = rolloff(
     s,
@@ -86,6 +88,11 @@ export function draftOptions(s: MatchState): RacerId[] {
   return s.draft.revealed.filter((id) => !taken.has(id));
 }
 
+/** Racers each player sends into a race: 1, or 2 combined in Tag Team mode. */
+export function pickCount(s: Pick<MatchState, "settings">): number {
+  return s.settings.duo ? 2 : 1;
+}
+
 export function pickOptions(s: MatchState, p: number): RacerId[] {
   return s.draft.hands[p].filter((id) => !s.used[p].includes(id));
 }
@@ -95,7 +102,7 @@ function startPickPhase(s: MatchState) {
   s.picks = s.players.map(() => null);
   for (let p = 0; p < s.players.length; p++) {
     const opts = pickOptions(s, p);
-    if (opts.length === 1) s.picks[p] = opts[0];
+    if (opts.length === pickCount(s)) s.picks[p] = opts; // no choice left: picked for you
   }
   maybeStartRace(s);
 }
@@ -120,9 +127,9 @@ function startRace(s: MatchState) {
   } else first = s.results[index - 1].farthestBehind;
   const racers: Record<RacerId, RacerState> = {};
   for (let p = 0; p < n; p++) {
-    const id = s.picks[p]!;
-    s.used[p].push(id);
-    racers[id] = { id, owner: p, pos: 0, status: "track", tripped: false, mem: {} };
+    const [id, partner] = s.picks[p]!;
+    s.used[p].push(...s.picks[p]!);
+    racers[id] = { id, owner: p, pos: 0, status: "track", tripped: false, mem: {}, ...(partner ? { partner } : {}) };
   }
   s.race = {
     index,
@@ -141,11 +148,11 @@ function startRace(s: MatchState) {
     over: false,
   };
   s.phase = "race";
-  syslog(s, `Race ${index + 1} begins! ${s.players[first].name} goes first.`);
+  syslog(s, `Race ${index + 1} begins! ${s.players[first].name} goes first.`, "system", { intro: true });
   syslog(
     s,
     "Lineup: " +
-      s.race.order.map((p) => `${RACERS[s.picks[p]!].emoji} ${RACERS[s.picks[p]!].name} (${s.players[p].name})`).join(", "),
+      s.race.order.map((p) => `${racerEmoji(s.picks[p]![0], s.picks[p]![1])} ${racerName(s.picks[p]![0], s.picks[p]![1])} (${s.players[p].name})`).join(", "),
   );
   advance(s);
 }
@@ -288,7 +295,14 @@ function finishRace(s: MatchState) {
   const result: RaceResult = {
     index: race.index,
     points: pointsBreakdown(s, race.index),
-    places: ranking.map((r) => ({ racer: r.id, owner: r.owner, place: r.place ?? null, out: r.status === "out", pos: r.pos })),
+    places: ranking.map((r) => ({
+      racer: r.id,
+      ...(r.partner ? { partner: r.partner } : {}),
+      owner: r.owner,
+      place: r.place ?? null,
+      out: r.status === "out",
+      pos: r.pos,
+    })),
     winners: race.finishers.slice(0, 1),
     farthestBehind: ranking[ranking.length - 1].owner,
   };
@@ -347,8 +361,12 @@ export function applyAction(s: MatchState, player: number, action: Action): stri
     case "pick": {
       if (s.phase !== "pick") return "Not picking now.";
       if (s.picks[player]) return "You already picked.";
-      if (typeof action.racer !== "string" || !pickOptions(s, player).includes(action.racer)) return "You can't pick that racer.";
-      s.picks[player] = action.racer;
+      const want = pickCount(s);
+      const ids = action.racers;
+      if (!Array.isArray(ids) || ids.length !== want || new Set(ids).size !== want) return want === 1 ? "Pick one racer." : `Pick ${want} different racers.`;
+      const opts = pickOptions(s, player);
+      if (!ids.every((id) => typeof id === "string" && opts.includes(id))) return "You can't pick that racer.";
+      s.picks[player] = ids.slice();
       maybeStartRace(s);
       return null;
     }

@@ -1,6 +1,6 @@
 // Smoke test against a running server: three "human" socket clients (driven by the AI) plus one AI seat
 // play a full match. Asserts secret picks stay hidden, non-hosts can't start, and the match ends.
-// Usage: npm start (in another terminal), then: npm run e2e [-- url]
+// Usage: npm start (in another terminal), then: npm run e2e [-- url] [--duo]   (--duo: Tag Team mode)
 import { randomUUID } from "node:crypto";
 import { io, type Socket } from "socket.io-client";
 import { chooseAction } from "../src/game/ai";
@@ -22,7 +22,7 @@ async function main() {
   for (let i = 0; i < clients.length; i++) await ack(clients[i], "room:join", { code, name: names[i], token: tokens[i] });
   clients[0].emit("room:addAi");
   // This tests the server logic, not the pacing; the UI test covers Slow AI.
-  clients[0].emit("room:settings", { slowAi: false });
+  clients[0].emit("room:settings", { slowAi: false, duo: process.argv.includes("--duo") });
 
   const denied = await ack<{ error?: string }>(clients[1], "room:start");
   if (!denied.error) fail("a guest was allowed to start");
