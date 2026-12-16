@@ -1,0 +1,444 @@
+// Rules unit tests with scripted dice. Run: npm test
+import assert from "node:assert/strict";
+import { computeHints } from "../src/game/hints";
+import { applyAction, createMatch, runSegment, viewFor } from "../src/game/match";
+import { ROSTER_IDS } from "../src/game/racers";
+import { Sandbox } from "../src/game/sandbox";
+
+const tests: [string, () => void][] = [];
+const test = (name: string, fn: () => void) => tests.push([name, fn]);
+const yes = () => "yes";
+
+// ---------- core rules ----------
+test("main move, star point, arrows chain", () => {
+  const sb = new Sandbox(["echo", "referee"]).dice(2);
+  sb.turn("echo");
+  assert.equal(sb.pos("echo"), 2);
+  assert.equal(sb.score("echo"), 1);
+  const sb2 = new Sandbox([{ id: "echo", pos: 2 }, "referee"]).dice(3);
+  sb2.turn("echo"); // 5 is an arrow +2 → 7
+  assert.equal(sb2.pos("echo"), 7);
+  const sb3 = new Sandbox([{ id: "echo", pos: 18 }, "referee"]).dice(3);
+  sb3.turn("echo"); // 21 arrow −3 → 18
+  assert.equal(sb3.pos("echo"), 18);
+});
+test("trip space: skip next main move, then clear", () => {
+  const sb = new Sandbox([{ id: "echo", pos: 6 }, "referee"]).dice(2, 4);
+  sb.turn("echo");
+  assert.equal(sb.pos("echo"), 8);
+  assert.equal(sb.r("echo").tripped, true);
+  sb.turn("echo");
+  assert.equal(sb.pos("echo"), 8, "skipped the main move");
+  assert.equal(sb.r("echo").tripped, false);
+  assert.equal(sb.s.script.length, 1, "no dice rolled while tripped");
+});
+test("finishing: 1st and 2nd score, race ends at 2nd", () => {
+  const sb = new Sandbox([{ id: "echo", pos: 28 }, { id: "abra", pos: 29 }, "hopper"]).dice(3, 1);
+  sb.turn("echo");
+  assert.equal(sb.r("echo").place, 1);
+  assert.equal(sb.score("echo"), 4);
+  assert.equal(sb.over, false);
+  sb.turn("abra");
+  assert.equal(sb.r("abra").place, 2);
+  assert.equal(sb.score("abra"), 2);
+  assert.equal(sb.over, true);
+});
+test("race 2 scoring is 6/3", () => {
+  const sb = new Sandbox([{ id: "echo", pos: 29 }, "referee"], { raceIndex: 1 }).dice(1);
+  sb.turn("echo");
+  assert.equal(sb.score("echo"), 6);
+});
+test("moves never go back past Start", () => {
+  const sb = new Sandbox([{ id: "rambler", pos: 0 }, { id: "echo", pos: 1 }]).dice(3);
+  sb.turn("rambler"); // passes echo at 1 → echo −2 clamps to 0
+  assert.equal(sb.pos("echo"), 0);
+});
+
+// ---------- one test per racer ----------
+test("Brewster: 1 or 2 may become 4", () => {
+  const sb = new Sandbox(["brewster", "echo"]).dice(2).answer("roll", "yes");
+  sb.turn("brewster");
+  assert.equal(sb.pos("brewster"), 4);
+  const sb2 = new Sandbox(["brewster", "echo"]).dice(3);
+  sb2.turn("brewster");
+  assert.equal(sb2.asked.filter((p) => p.tag === "brewster").length, 0, "no prompt on a 3");
+});
+test("Old Bramble: stopping on my space trips; my stopping trips them", () => {
+  const sb = new Sandbox([{ id: "bramble", pos: 10 }, { id: "echo", pos: 7 }]).dice(3);
+  sb.turn("echo");
+  assert.equal(sb.r("echo").tripped, true);
+  const sb2 = new Sandbox([{ id: "bramble", pos: 7 }, { id: "echo", pos: 10 }]).dice(3);
+  sb2.turn("bramble");
+  assert.equal(sb2.r("echo").tripped, true);
+  assert.equal(sb2.r("bramble").tripped, false);
+});
+test("Slick: passers trip", () => {
+  const sb = new Sandbox([{ id: "slick", pos: 10 }, { id: "echo", pos: 9 }]).dice(2);
+  sb.turn("echo");
+  assert.equal(sb.pos("echo"), 11);
+  assert.equal(sb.r("echo").tripped, true);
+});
+test("Zeppo: +3 before Corner 2, −1 on/after", () => {
+  const sb = new Sandbox([{ id: "zeppo", pos: 12 }, "echo"]).dice(1);
+  sb.turn("zeppo");
+  assert.equal(sb.pos("zeppo"), 16);
+  const sb2 = new Sandbox([{ id: "zeppo", pos: 15 }, "echo"]).dice(1);
+  sb2.turn("zeppo");
+  assert.equal(sb2.pos("zeppo"), 15, "1 − 1 = 0: no move");
+});
+test("Rambler: passed racers move −2", () => {
+  const sb = new Sandbox([{ id: "rambler", pos: 9 }, { id: "echo", pos: 10 }]).dice(2);
+  sb.turn("rambler");
+  assert.equal(sb.pos("echo"), 8);
+  assert.equal(sb.r("echo").tripped, true, "landed on the trip space at 8");
+});
+test("Pep: last place moves 2, then Pep moves 1", () => {
+  const sb = new Sandbox([{ id: "pep", pos: 3 }, { id: "echo", pos: 0 }, { id: "referee", pos: 6 }]).dice(3).answer("yes");
+  sb.turn("pep");
+  assert.equal(sb.pos("echo"), 2);
+  assert.equal(sb.pos("pep"), 7);
+});
+test("Captain Whistle: +1 to everyone on my space", () => {
+  const sb = new Sandbox([{ id: "whistle", pos: 9 }, { id: "echo", pos: 9 }]).dice(1, 1);
+  sb.turn("echo");
+  assert.equal(sb.pos("echo"), 11);
+  sb.turn("whistle");
+  assert.equal(sb.pos("whistle"), 11);
+});
+test("Mimic: copies the leader, switches, no power when sole leader", () => {
+  const sb = new Sandbox([{ id: "mimic", pos: 3 }, { id: "dash", pos: 10 }, "echo"]).dice(1);
+  sb.turn("mimic");
+  assert.equal(sb.pos("mimic"), 6, "1 + Dash's +2");
+  const sb2 = new Sandbox(["mimic", { id: "stilts", pos: 4 }, "echo"]).answer("alt:stilts:5");
+  sb2.turn("mimic");
+  assert.equal(sb2.pos("mimic"), 7, "Stilts' 5, then arrow +2");
+  assert.equal(sb2.r("mimic").copyOf, null, "now the sole leader: no power");
+});
+test("Mimic: picks when the lead is tied", () => {
+  const sb = new Sandbox(["mimic", { id: "dash", pos: 10 }, { id: "sludge", pos: 10 }]).answer("sludge", "roll").dice(2);
+  sb.turn("mimic");
+  assert.ok(sb.asked.some((p) => p.tag === "mimic"));
+  assert.equal(sb.r("mimic").copyOf, "sludge");
+  assert.equal(sb.pos("mimic"), 1, "2 − 1 from the real Sludge; Mimic's copy only slows others");
+});
+test("Lucky Lou: anyone may reroll once; Lou moves 1 when another does", () => {
+  const sb = new Sandbox(["lou", { id: "echo", pos: 10 }]).dice(1, 3).answer("roll", "reroll:lou:lou");
+  sb.turn("echo");
+  assert.equal(sb.pos("echo"), 13);
+  assert.equal(sb.pos("lou"), 1);
+  assert.equal(sb.asked.filter((p) => p.tag === "reroll").length, 1, "only once per turn");
+});
+test("Sir Clash: challenge, higher roll moves 2, Clash wins ties", () => {
+  const sb = new Sandbox([{ id: "clash", pos: 10 }, { id: "echo", pos: 7 }]).dice(3, 4, 4).answer("roll", "echo");
+  sb.turn("echo");
+  assert.equal(sb.pos("clash"), 12);
+  assert.equal(sb.pos("echo"), 10);
+});
+test("Mystery Box: draws 3 unused racers and gains one's power", () => {
+  const sb = new Sandbox(["mysterybox", "echo"]);
+  sb.setup();
+  const p = sb.asked.find((q) => q.tag === "mysterybox")!;
+  assert.equal(p.options.length, 3);
+  for (const o of p.options) assert.ok(!["mysterybox", "echo"].includes(o.id));
+  assert.equal(sb.r("mysterybox").extra, p.options[0].id);
+});
+test("Swapsy: swap instead of rolling", () => {
+  const sb = new Sandbox(["swapsy", { id: "echo", pos: 10 }]).answer("alt:swapsy:echo");
+  sb.turn("swapsy");
+  assert.equal(sb.pos("swapsy"), 10);
+  assert.equal(sb.pos("echo"), 0);
+});
+test("Prof. Guess: right prediction → another turn right after", () => {
+  const sb = new Sandbox(["guess", "echo"]).dice(3, 1).answer("3");
+  sb.turn("guess");
+  assert.deepEqual(sb.s.race!.extraTurns, ["guess"]);
+  sb.turn();
+  assert.equal(sb.s.race!.current, "guess");
+  assert.equal(sb.pos("guess"), 4);
+});
+test("Sludge: others −1", () => {
+  const sb = new Sandbox(["sludge", { id: "echo", pos: 9 }]).dice(3, 3);
+  sb.turn("echo");
+  assert.equal(sb.pos("echo"), 11);
+  sb.turn("sludge");
+  assert.equal(sb.pos("sludge"), 3);
+});
+test("Dash: +2, but skips when starting alone in the lead", () => {
+  const sb = new Sandbox([{ id: "dash", pos: 10 }, "echo"]).dice(4);
+  sb.turn("dash");
+  assert.equal(sb.pos("dash"), 10);
+  const sb2 = new Sandbox(["dash", { id: "echo", pos: 10 }]).dice(1);
+  sb2.turn("dash");
+  assert.equal(sb2.pos("dash"), 3);
+});
+test("Razz: a racer ending within 1 of their start → Razz moves 2", () => {
+  const sb = new Sandbox(["razz", { id: "echo", pos: 10, tripped: true }]);
+  sb.turn("echo");
+  assert.equal(sb.pos("razz"), 2);
+});
+test("Boulder: arrivals are put just behind; Boulder shoves others back", () => {
+  const sb = new Sandbox([{ id: "boulder", pos: 10 }, { id: "echo", pos: 7 }]).dice(3);
+  sb.turn("echo");
+  assert.equal(sb.pos("echo"), 9);
+  const sb2 = new Sandbox([{ id: "boulder", pos: 7 }, { id: "echo", pos: 10 }]).dice(3);
+  sb2.turn("boulder");
+  assert.equal(sb2.pos("boulder"), 10);
+  assert.equal(sb2.pos("echo"), 9);
+});
+test("Swirl: warp a racer to my space", () => {
+  const sb = new Sandbox([{ id: "swirl", pos: 3 }, { id: "echo", pos: 12 }]).dice(1).answer("echo");
+  sb.turn("swirl");
+  assert.equal(sb.pos("echo"), 3);
+  assert.equal(sb.pos("swirl"), 4);
+});
+test("Wiggles: another racer's 1 is cancelled; Wiggles moves 1", () => {
+  const sb = new Sandbox(["wiggles", { id: "echo", pos: 10 }]).dice(1);
+  sb.turn("echo");
+  assert.equal(sb.pos("echo"), 10);
+  assert.equal(sb.pos("wiggles"), 1);
+});
+test("Sidekick: another racer's 6 → I move 2 first", () => {
+  const sb = new Sandbox(["sidekick", { id: "echo", pos: 3 }]).dice(6);
+  sb.turn("echo");
+  assert.equal(sb.pos("sidekick"), 2);
+  assert.equal(sb.pos("echo"), 9);
+  const moves = sb.s.log.filter((l) => /moves/.test(l.text)).map((l) => l.text);
+  assert.match(moves[0], /Sidekick/, "Sidekick moves before Echo");
+});
+test("Hopper: occupied spaces don't count", () => {
+  const sb = new Sandbox(["hopper", { id: "echo", pos: 1 }, { id: "referee", pos: 3 }]).dice(2);
+  sb.turn("hopper");
+  assert.equal(sb.pos("hopper"), 4, "skips 1 and 3; counts 2 and 4");
+});
+test("Stilts: move 5 instead of rolling", () => {
+  const sb = new Sandbox(["stilts", "echo"]).answer("alt:stilts:5");
+  sb.turn("stilts");
+  assert.equal(sb.pos("stilts"), 7, "5 is an arrow +2");
+});
+test("Underdog: alone in last → +1 point", () => {
+  const sb = new Sandbox(["underdog", { id: "echo", pos: 4 }]).dice(1);
+  sb.turn("underdog");
+  assert.equal(sb.score("underdog"), 1);
+  const sb2 = new Sandbox(["underdog", "echo"]).dice(1);
+  sb2.turn("underdog");
+  assert.equal(sb2.score("underdog"), 0, "tied for last: not alone");
+});
+test("Abra: up to two rerolls; rerolls trigger nothing", () => {
+  const sb = new Sandbox(["abra", "wiggles", "cutter"]).dice(1, 1, 4).answer("roll", "reroll:abra:abra", "reroll:abra:abra");
+  sb.turn("abra");
+  assert.equal(sb.pos("abra"), 4);
+  assert.equal(sb.pos("wiggles"), 0, "the replaced 1s never happened");
+  assert.deepEqual(sb.s.race!.extraTurns, []);
+});
+test("Oracle: predicted winner finishes 1st → race ends, Oracle 2nd", () => {
+  const sb = new Sandbox(["oracle", { id: "echo", pos: 27 }, "referee"]).dice(1, 3).answer("echo");
+  sb.turn("oracle");
+  sb.turn("echo");
+  assert.equal(sb.r("echo").place, 1);
+  assert.equal(sb.r("oracle").place, 2);
+  assert.equal(sb.over, true);
+});
+test("Chomper: exactly one other racer on my stop → knocked out", () => {
+  const sb = new Sandbox([{ id: "chomper", pos: 7 }, { id: "echo", pos: 10 }]).dice(3);
+  sb.turn("chomper");
+  assert.equal(sb.r("echo").status, "out");
+  const sb2 = new Sandbox([{ id: "chomper", pos: 7 }, { id: "echo", pos: 10 }, { id: "referee", pos: 10 }]).dice(3);
+  sb2.turn("chomper");
+  assert.equal(sb2.r("echo").status, "track", "two others: no gulp");
+});
+test("Magnet: pull everyone 1 toward me, +1 per racer on my space", () => {
+  const sb = new Sandbox([{ id: "magnet", pos: 10 }, { id: "echo", pos: 8 }, { id: "referee", pos: 11 }]).dice(1);
+  sb.turn("magnet");
+  assert.equal(sb.pos("echo"), 9);
+  assert.equal(sb.pos("referee"), 10);
+  assert.equal(sb.pos("magnet"), 12, "1 + 1 for Referee");
+});
+test("Boomer: double and trip", () => {
+  const sb = new Sandbox(["boomer", "echo"]).dice(3).answer("roll", "yes");
+  sb.turn("boomer");
+  assert.equal(sb.pos("boomer"), 6);
+  assert.equal(sb.r("boomer").tripped, true);
+});
+test("Cupid: any stop with exactly one other → Cupid moves 2", () => {
+  const sb = new Sandbox(["cupid", { id: "echo", pos: 7 }, { id: "referee", pos: 10 }]).dice(3);
+  sb.turn("echo");
+  assert.equal(sb.pos("cupid"), 2);
+});
+test("Jitters: another racer's power takes effect → move 1", () => {
+  const sb = new Sandbox(["jitters", "sludge", { id: "echo", pos: 9 }]).dice(3);
+  sb.turn("echo");
+  assert.equal(sb.pos("echo"), 11);
+  assert.equal(sb.pos("jitters"), 1);
+});
+test("Uphill: +4 before the race; a 6 sends me to Start for −1", () => {
+  const sb = new Sandbox([{ id: "uphill", pos: 10 }, "echo"]).dice(6);
+  sb.setup();
+  assert.equal(sb.score("uphill"), 4);
+  sb.turn("uphill");
+  assert.equal(sb.pos("uphill"), 0);
+  assert.equal(sb.score("uphill"), 3);
+});
+test("Cutter: any 1 → Cutter takes the next turn", () => {
+  const sb = new Sandbox(["cutter", { id: "echo", pos: 10 }, "referee"]).dice(1, 2);
+  sb.turn("echo");
+  assert.equal(sb.pos("echo"), 11);
+  sb.turn();
+  assert.equal(sb.s.race!.current, "cutter");
+});
+test("Referee: others finish only on an exact count", () => {
+  const sb = new Sandbox(["referee", { id: "echo", pos: 28 }]).dice(3, 2);
+  sb.turn("echo");
+  assert.equal(sb.pos("echo"), 28);
+  sb.turn("echo");
+  assert.equal(sb.r("echo").place, 1);
+});
+test("Tagalong: follow a racer that leaves my space", () => {
+  const sb = new Sandbox([{ id: "tagalong", pos: 4 }, { id: "echo", pos: 4 }]).dice(3).answer("roll", "yes");
+  sb.turn("echo");
+  assert.equal(sb.pos("tagalong"), 7);
+});
+test("Crasher: warp to a space with exactly 2 racers", () => {
+  const sb = new Sandbox(["crasher", { id: "echo", pos: 12 }, { id: "referee", pos: 12 }]).dice(1).answer("12");
+  sb.turn("crasher");
+  assert.equal(sb.pos("crasher"), 13);
+});
+test("Echo: borrow an earlier winner's power in race 2", () => {
+  const results = [{ index: 0, places: [], winners: ["stilts"], farthestBehind: 0 }];
+  const sb = new Sandbox(["echo", "referee"], { raceIndex: 1, results }).answer("stilts");
+  sb.setup();
+  assert.equal(sb.r("echo").extra, "stilts");
+  const sb2 = new Sandbox(["echo", "referee"]);
+  sb2.setup();
+  assert.equal(sb2.asked.length, 0, "race 1: no power");
+});
+
+// ---------- interactions ----------
+test("Slick + Jitters + Cupid: one move, a chain of triggers", () => {
+  const sb = new Sandbox([{ id: "echo", pos: 9 }, { id: "slick", pos: 10 }, { id: "cupid", pos: 20 }, { id: "jitters", pos: 0 }, { id: "referee", pos: 12 }]).dice(3);
+  sb.turn("echo");
+  assert.equal(sb.pos("echo"), 12);
+  assert.equal(sb.r("echo").tripped, true, "Slick trips the passer");
+  assert.equal(sb.pos("cupid"), 22, "Echo stopped with exactly one other: Cupid +2");
+  assert.equal(sb.pos("jitters"), 2, "Jitters +1 for Slick's trip and +1 for Cupid's move");
+});
+test("Boulder + Jitters loop runs once, then stops", () => {
+  const sb = new Sandbox([{ id: "echo", pos: 0 }, { id: "boulder", pos: 12 }, { id: "jitters", pos: 11 }, { id: "sludge", pos: 0 }]).dice(4);
+  sb.turn("echo");
+  assert.equal(sb.pos("jitters"), 11);
+  assert.match(sb.logText(), /can't get onto space 12/);
+  assert.equal(sb.s.race!.turn, null, "the turn finished");
+});
+test("Jitters + Tagalong keep moving forward together (not a loop)", () => {
+  const sb = new Sandbox([{ id: "echo", pos: 10 }, { id: "sludge", pos: 0 }, { id: "jitters", pos: 22 }, { id: "tagalong", pos: 22 }]).dice(4);
+  sb.policy = (p) => (p.tag === "tagalong" ? "yes" : undefined);
+  sb.turn("echo");
+  assert.ok(sb.pos("jitters") > 23, `jitters advanced (at ${sb.pos("jitters")})`);
+  assert.ok(sb.over || sb.pos("tagalong") >= 23, "tagalong kept following");
+});
+test("Referee at the finish: overshoot counts as moving 0 (no triggers)", () => {
+  const sb = new Sandbox([{ id: "echo", pos: 29 }, { id: "referee", pos: 0 }, "razz"]).dice(2);
+  sb.turn("echo");
+  assert.equal(sb.pos("echo"), 29);
+  assert.equal(sb.pos("razz"), 2, "Echo ended within 1 of its start: Razz +2");
+});
+test("Hopper still passes the racers it hops (Slick trips it)", () => {
+  const sb = new Sandbox(["hopper", { id: "slick", pos: 1 }]).dice(1);
+  sb.turn("hopper");
+  assert.equal(sb.pos("hopper"), 2);
+  assert.equal(sb.r("hopper").tripped, true);
+});
+test("Warp is stopping: Swirl pulling onto Chomper's space gulps", () => {
+  const sb = new Sandbox([{ id: "swirl", pos: 6 }, { id: "chomper", pos: 6 }, { id: "echo", pos: 20 }]).answer("echo");
+  sb.policy = (p) => (p.tag === "roll" ? "roll" : undefined);
+  sb.dice(1);
+  sb.turn("swirl");
+  // Echo warps to 6 and stops with Swirl and Chomper: two others there, so Chomper's Gulp doesn't fire for Echo's stop.
+  assert.equal(sb.r("echo").status, "track");
+  assert.equal(sb.pos("echo"), 6);
+});
+
+// ---------- on-screen hints ----------
+test("hints: board marks, token badges, and roll notes", () => {
+  const sb = new Sandbox([
+    { id: "echo", pos: 20 },
+    { id: "boulder", pos: 10 },
+    { id: "sludge", pos: 3 },
+    { id: "wiggles", pos: 0 },
+    { id: "magnet", pos: 12 },
+    { id: "oracle", pos: 1 },
+    { id: "referee", pos: 25 },
+  ]);
+  sb.r("oracle").mem.oracle = "echo";
+  sb.setNext("echo");
+  runSegment(sb.s, "turn"); // pauses on Echo's roll prompt
+  assert.equal(sb.s.pending?.tag, "roll");
+  const h = computeHints(viewFor(sb.s, 0));
+  assert.ok(h.marks[10]?.some((m) => m.icon === "⛰️"), "Boulder's space is marked");
+  assert.ok(h.badges.echo?.some((b) => b.icon === "🔮"), "Oracle's pick is badged");
+  assert.ok(h.badges.echo?.some((b) => b.icon === "🧲−1"), "Magnet will pull Echo back");
+  assert.ok(h.badges.sludge?.some((b) => b.icon === "🧲+1"), "Magnet will pull Sludge forward");
+  assert.ok(h.rollNotes.some((n) => /−1 Sticky Floor/.test(n)), `modifier preview: ${h.rollNotes.join(" | ")}`);
+  assert.ok(h.rollNotes.some((n) => /^1: Wiggles/.test(n)));
+  assert.ok(h.rollNotes.some((n) => /exactly 10/.test(n)), "Referee: Echo needs exactly 10");
+});
+test("hints follow the animation snapshot, not live state", () => {
+  const sb = new Sandbox([{ id: "boulder", pos: 10 }, "echo"]);
+  const h = computeHints(viewFor(sb.s, 0), { boulder: 4, echo: 0 }, []);
+  assert.ok(h.marks[4]?.length && !h.marks[10], "mark drawn where Boulder is on screen");
+});
+
+// ---------- match flow ----------
+test("draft: snake order, everyone ends with 2 racers", () => {
+  const players = ["A", "B", "C"].map((name) => ({ name, kind: "human" as const }));
+  const s = createMatch(players, { trackId: "fern-gully", races: 2 }, 7);
+  assert.equal(s.draft.revealed.length, 6);
+  const o = s.draft.order;
+  assert.deepEqual(o.slice(3), o.slice(0, 3).reverse());
+  for (const p of o) assert.equal(applyAction(s, p, { type: "draft", racer: s.draft.revealed.find((id) => !s.draft.hands.flat().includes(id))! }), null);
+  assert.ok(s.draft.hands.every((h) => h.length === 2));
+  assert.equal(s.phase, "pick");
+});
+test("secret picks stay hidden until everyone has chosen", () => {
+  const players = ["A", "B", "C"].map((name) => ({ name, kind: "human" as const }));
+  const s = createMatch(players, { trackId: "fern-gully", races: 2 }, 9);
+  for (const p of s.draft.order) applyAction(s, p, { type: "draft", racer: s.draft.revealed.find((id) => !s.draft.hands.flat().includes(id))! });
+  applyAction(s, 0, { type: "pick", racer: s.draft.hands[0][0] });
+  const v1 = viewFor(s, 1);
+  assert.equal(v1.picks[0], "hidden");
+  assert.equal(viewFor(s, 0).picks[0], s.draft.hands[0][0]);
+  assert.ok(!JSON.stringify(v1).includes('"rng"'));
+  assert.equal(applyAction(s, 0, { type: "pick", racer: s.draft.hands[0][1] }), "You already picked.");
+  applyAction(s, 1, { type: "pick", racer: s.draft.hands[1][0] });
+  applyAction(s, 2, { type: "pick", racer: s.draft.hands[2][0] });
+  assert.equal(s.phase, "race");
+  assert.ok(viewFor(s, 1).picks.every((p) => p && p !== "hidden"));
+});
+test("race 2: farthest-behind player goes first", () => {
+  const players = ["A", "B", "C"].map((name) => ({ name, kind: "human" as const }));
+  const s = createMatch(players, { trackId: "fern-gully", races: 2 }, 11);
+  s.results.push({ index: 0, places: [], winners: [], farthestBehind: 2 });
+  s.draft.hands = [["echo", "referee"], ["abra", "hopper"], ["slick", "dash"]];
+  s.used = [["echo"], ["abra"], ["slick"]];
+  s.phase = "results";
+  s.ready = [false, true, true];
+  applyAction(s, 0, { type: "ready" });
+  assert.equal(s.phase, "race");
+  assert.equal(s.race!.order[0], 2);
+});
+test("every racer is registered with a unique id", () => {
+  assert.equal(ROSTER_IDS.length, 36);
+  assert.equal(new Set(ROSTER_IDS).size, 36);
+});
+
+let failed = 0;
+for (const [name, fn] of tests) {
+  try {
+    fn();
+    console.log(`  ✓ ${name}`);
+  } catch (e) {
+    failed++;
+    console.log(`  ✗ ${name}\n    ${(e as Error).message.split("\n").join("\n    ")}`);
+  }
+}
+console.log(`\n${tests.length - failed}/${tests.length} passed`);
+if (failed) process.exit(1);

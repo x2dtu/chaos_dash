@@ -1,0 +1,719 @@
+"use client";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { emitAck, getSocket } from "../../../src/client/socket";
+import { RACERS } from "../../../src/game/racers";
+import { FEATURES } from "../../../src/game/tracks/features";
+import { getTrack, layoutTrack } from "../../../src/game/tracks";
+import { computeHints, type Hints } from "../../../src/game/hints";
+import type { Action, LogEntry, MatchView, RaceState } from "../../../src/game/types";
+import type { RoomUpdate } from "../../../src/server/protocol";
+import { Die, playerColor, RacerCard, racerTitle, Token } from "./ui";
+
+async function act(action: Action): Promise<string | null> {
+  const res = await emitAck("game:action", action);
+  return res.error ?? null;
+}
+
+const ordinal = (n: number) => (n === 1 ? "1st" : n === 2 ? "2nd" : n === 3 ? "3rd" : `${n}th`);
+
+export default function Game({ update }: { update: RoomUpdate }) {
+  const g = update.game!;
+  const [error, setError] = useState("");
+  const send = async (a: Action) => setError((await act(a)) ?? "");
+  const spectator = g.you < 0;
+  const slow = update.lobby.settings.slowAi !== false;
+  const pb = usePlayback(g.log, slow);
+
+  return (
+    <main className="game">
+      <header className="topbar">
+        <h1 className="logo small">
+          Chaos <span>Dash</span>
+        </h1>
+        <span className="phase-label">
+          {g.phase === "draft" && "Draft"}
+          {g.phase === "pick" && `Race ${g.results.length + 1}: secret pick`}
+          {(g.phase === "race" || g.phase === "results") && `Race ${(g.race?.index ?? 0) + 1} of ${g.settings.races} · ${getTrack(g.settings.trackId).name}`}
+          {g.phase === "done" && "Final results"}
+        </span>
+        {spectator && <span className="tag dim">spectating</span>}
+        <PaceToggle slow={slow} isHost={update.lobby.isHost} />
+        {update.lobby.isHost && g.phase !== "done" && (
+          <button className="link" onClick={() => confirm("Abandon this game for everyone?") && getSocket().emit("room:abort")}>
+            abandon game
+          </button>
+        )}
+      </header>
+      <Scoreboard g={g} shown={pb.shown} />
+      {error && <p className="error">{error}</p>}
+      {g.phase === "draft" && <Draft g={g} send={send} />}
+      {g.phase === "pick" && <Pick g={g} send={send} />}
+      {(g.phase === "race" || g.phase === "results") && <Race g={g} send={send} afk={update.afkDeadline ?? null} pb={pb} slow={slow} />}
+      {g.phase === "done" && <Done g={g} isHost={update.lobby.isHost} />}
+    </main>
+  );
+}
+
+function PaceToggle({ slow, isHost }: { slow: boolean; isHost: boolean }) {
+  const label = slow ? "🐢 Slow AI: on" : "🐇 Slow AI: off";
+  if (!isHost) return <span className="tag dim" title="The host can change the pace">{label}</span>;
+  return (
+    <button
+      className={`pace ${slow ? "active" : ""}`}
+      aria-pressed={slow}
+      title="Slow AI: AI players pause longer and moves animate slower so everyone can follow"
+      onClick={() => getSocket().emit("room:settings", { slowAi: !slow })}
+    >
+      {label}
+    </button>
+  );
+}
+
+function Scoreboard({ g, shown }: { g: MatchView; shown: number }) {
+  // Scores catch up as log entries play, so the board never spoils what's about to happen.
+  const unplayed = g.players.map((_, i) => g.log.filter((l) => l.i > shown && l.points?.player === i).reduce((a, l) => a + l.points!.n, 0));
+  const lastShown = [...g.log].reverse().find((l) => l.i <= shown);
+  const flash = lastShown?.points;
+  return (
+    <div className="scoreboard">
+      {g.players.map((p, i) => {
+        const racer = g.race && (g.phase === "race" || g.phase === "results") ? Object.values(g.race.racers).find((r) => r.owner === i) : null;
+        return (
+          <div key={i} className={`score ${g.acting.includes(i) ? "acting" : ""} ${g.winners.includes(i) ? "winner" : ""}`} style={{ borderColor: playerColor(i) }}>
+            <span className="dot" style={{ background: playerColor(i) }} />
+            <span className="pname">
+              {p.kind === "ai" ? "🤖" : "🧑"} {p.name}
+              {i === g.you && " (you)"}
+            </span>
+            {racer && <span title={racerTitle(racer.id, racer.extra)}>{RACERS[racer.id].emoji}</span>}
+            <b className="pts">{g.scores[i] - unplayed[i]}</b>
+            {flash && flash.player === i && (
+              <span key={lastShown!.i} className={`pts-flash ${flash.n < 0 ? "neg" : ""}`}>
+                {flash.n > 0 ? "+" : ""}
+                {flash.n}
+              </span>
+            )}
+            {g.acting.includes(i) && <span className="thinking">⏳</span>}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+// ---------- draft ----------
+
+function Rolloff({ g, rounds, label }: { g: MatchView; rounds: number[][]; label: string }) {
+  if (!rounds.length) return null;
+  return (
+    <div className="rolloff">
+      <span className="muted">{label}</span>
+      {rounds.map((row, k) => (
+        <div key={k} className="rolloff-row">
+          {k > 0 && <span className="muted">tie! reroll:</span>}
+          {row.map((v, p) =>
+            v ? (
+              <span key={p} className="rolloff-die" style={{ borderColor: playerColor(p) }} title={g.players[p].name}>
+                <Die face={v} size={28} /> {g.players[p].name}
+              </span>
+            ) : null,
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Draft({ g, send }: { g: MatchView; send: (a: Action) => void }) {
+  const owner = (id: string) => g.draft.hands.findIndex((h) => h.includes(id));
+  const current = g.draft.order[g.draft.pickIdx];
+  const myTurn = current === g.you;
+  return (
+    <section className="panel">
+      <Rolloff g={g} rounds={g.draft.rolloff} label="Roll-off for first pick:" />
+      <div className="snake">
+        <span className="muted">Snake order:</span>
+        {g.draft.order.map((p, k) => (
+          <span key={k} className={`snake-chip ${k === g.draft.pickIdx ? "now" : k < g.draft.pickIdx ? "done" : ""}`} style={{ borderColor: playerColor(p) }}>
+            {g.players[p].name}
+          </span>
+        ))}
+      </div>
+      <h2>{myTurn ? "Your pick! Choose a racer." : `${g.players[current]?.name} is drafting…`}</h2>
+      <div className="cards">
+        {g.draft.revealed.map((id) => {
+          const o = owner(id);
+          return (
+            <RacerCard
+              key={id}
+              id={id}
+              owner={o >= 0 ? o : null}
+              dim={o >= 0}
+              note={o >= 0 ? `Drafted by ${g.players[o].name}` : undefined}
+              onClick={myTurn && o < 0 ? () => send({ type: "draft", racer: id }) : undefined}
+            />
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+// ---------- secret pick ----------
+
+function Pick({ g, send }: { g: MatchView; send: (a: Action) => void }) {
+  const me = g.you;
+  const mine = me >= 0 ? g.draft.hands[me] : [];
+  const myPick = me >= 0 ? g.picks[me] : null;
+  return (
+    <section className="panel">
+      <h2>{me < 0 ? "Players are picking racers…" : myPick ? "Locked in. Waiting for the others…" : `Pick your racer for race ${g.results.length + 1}`}</h2>
+      <p className="muted">Picks are secret until everyone has chosen.</p>
+      <div className="cards">
+        {mine.map((id) => {
+          const used = g.used[me].includes(id);
+          return (
+            <RacerCard
+              key={id}
+              id={id}
+              owner={me}
+              dim={used}
+              selected={myPick === id}
+              note={used ? "Already raced" : myPick === id ? "Your pick" : undefined}
+              onClick={!myPick && !used ? () => send({ type: "pick", racer: id }) : undefined}
+            />
+          );
+        })}
+      </div>
+      <div className="pick-status">
+        {g.players.map((p, i) => (
+          <span key={i} className="snake-chip" style={{ borderColor: playerColor(i) }}>
+            {p.name}: {g.picks[i] ? "✓ chosen" : "choosing…"}
+          </span>
+        ))}
+      </div>
+      <h3>Everyone&apos;s teams</h3>
+      <Teams g={g} />
+      {g.results.map((r) => (
+        <ResultTable key={r.index} g={g} index={r.index} />
+      ))}
+    </section>
+  );
+}
+
+function Teams({ g }: { g: MatchView }) {
+  return (
+    <div className="teams">
+      {g.players.map((p, i) => (
+        <div key={i} className="team" style={{ borderColor: playerColor(i) }}>
+          <b>{p.name}</b>
+          {g.draft.hands[i].map((id) => (
+            <span key={id} className={g.used[i].includes(id) ? "used" : ""} title={racerTitle(id)}>
+              {RACERS[id].emoji} {RACERS[id].name}
+            </span>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function ResultTable({ g, index }: { g: MatchView; index: number }) {
+  const r = g.results[index];
+  if (!r) return null;
+  return (
+    <div className="result">
+      <h3>Race {index + 1} results</h3>
+      <ol>
+        {r.places.map((pl) => (
+          <li key={pl.racer}>
+            <Token id={pl.racer} owner={pl.owner} small /> {RACERS[pl.racer].name} ({g.players[pl.owner].name}){" "}
+            <span className="muted">{pl.place ? ordinal(pl.place) : pl.out ? "knocked out" : `space ${pl.pos}`}</span>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+// ---------- race ----------
+
+const DELAYS: Record<string, number> = { turn: 300, die: 650, move: 480, power: 520, track: 450, points: 350, system: 450 };
+
+/** Plays new log entries one at a time so chains are readable. Returns the index of the last entry shown. */
+function usePlayback(log: LogEntry[], slow: boolean) {
+  const latest = log.length ? log[log.length - 1].i : -1;
+  const [shown, setShown] = useState(latest);
+  const latestRef = useRef(latest);
+  latestRef.current = latest;
+  useEffect(() => {
+    if (shown >= latest) {
+      if (shown > latest) setShown(latest); // the log was rewound (replayed segment)
+      return;
+    }
+    const backlog = latest - shown;
+    if (backlog > 40) {
+      setShown(latest - 12);
+      return;
+    }
+    const next = log.find((l) => l.i > shown);
+    // Power callouts stay up longer so people can read them.
+    const base = (next ? (next.power ? 1300 : (DELAYS[next.kind] ?? 400)) : 300) * (slow ? 1.5 : 1);
+    const t = setTimeout(() => setShown((s) => Math.min(latestRef.current, s + 1)), backlog > 10 ? base * 0.4 : base);
+    return () => clearTimeout(t);
+  }, [shown, latest, log, slow]);
+  return { shown, caughtUp: shown >= latest, skip: () => setShown(latest) };
+}
+type Playback = ReturnType<typeof usePlayback>;
+
+function Race({ g, send, afk, pb, slow }: { g: MatchView; send: (a: Action) => void; afk: number | null; pb: Playback; slow: boolean }) {
+  const race = g.race!;
+  const track = getTrack(g.settings.trackId);
+  const layout = useMemo(() => layoutTrack(track), [track]);
+  const { shown, caughtUp, skip } = pb;
+  const visible = g.log.filter((l) => l.i <= shown);
+  const raceLog = visible.filter((l) => l.race === race.index);
+
+  // Positions to draw: the last snapshot shown, or live state when caught up.
+  const snapEntry = [...raceLog].reverse().find((l) => l.snap);
+  const live = !snapEntry || caughtUp;
+  const posOf = (id: string): number | null => {
+    if (live) {
+      const r = race.racers[id];
+      return r.status === "track" ? r.pos : r.status === "finished" ? track.length : null;
+    }
+    return snapEntry!.snap!.pos[id] ?? null;
+  };
+  const trippedOf = (id: string) => (live ? race.racers[id].tripped && race.racers[id].status === "track" : snapEntry!.snap!.tripped.includes(id));
+
+  const hints = useMemo(
+    () => (live ? computeHints(g) : computeHints(g, snapEntry!.snap!.pos, snapEntry!.snap!.tripped)),
+    [g, live, snapEntry],
+  );
+  const diceEntry = [...raceLog].reverse().find((l) => l.dice?.length);
+  // What just happened, as far as playback has reached (also in the log panel).
+  const feed = raceLog.slice(-3);
+  const currentEntry = raceLog[raceLog.length - 1];
+  // Whose turn is on screen: follows playback, not live state.
+  const shownTurn = caughtUp ? race.current : ([...raceLog].reverse().find((l) => l.turnOf)?.turnOf ?? race.current);
+
+  const racers = race.order.map((p) => Object.values(race.racers).find((r) => r.owner === p)!).filter(Boolean);
+  const byCell = new Map<number, string[]>();
+  for (const r of racers) {
+    const p = posOf(r.id);
+    if (p === null) continue;
+    byCell.set(p, [...(byCell.get(p) ?? []), r.id]);
+  }
+
+  const interior = layout.h >= 3 && layout.w >= 3;
+  const cell = 62;
+
+  return (
+    <div className="race-layout">
+      <section className="board-wrap">
+        <div
+          className="board"
+          style={{ gridTemplateColumns: `repeat(${layout.w}, ${cell}px)`, gridTemplateRows: `repeat(${layout.h}, ${cell}px)` }}
+        >
+          {layout.cells.map((c, i) => {
+            const feats = track.spaces[i] ?? {};
+            const ids = byCell.get(i) ?? [];
+            const label = i === 0 ? "Start" : Object.entries(feats).map(([k, v]) => FEATURES[k]?.label(v)).filter(Boolean).join(", ");
+            const icon = Object.entries(feats)
+              .map(([k, v]) => (k === "arrow" ? arrowIcon(layout, i, Number(v)) : FEATURES[k]?.icon))
+              .filter(Boolean)
+              .join("");
+            const cls = ["cell", feats.star ? "star" : "", feats.arrow ? (Number(feats.arrow) > 0 ? "arrow-f" : "arrow-b") : "", feats.trip ? "trip" : "", i === 0 ? "start" : ""].join(" ");
+            const marks = hints.marks[i] ?? [];
+            const title = [`Space ${i}${label ? `: ${label}` : ""}`, ...marks.map((m) => `${m.icon} ${m.label}`)].join("\n");
+            return (
+              <div key={i} className={`${cls} ${marks.length ? "marked" : ""}`} style={{ gridColumn: c.x + 1, gridRow: c.y + 1 }} title={title}>
+                {marks.length > 0 && <span className="cell-marks">{marks.map((m) => m.icon).join("")}</span>}
+                <span className="cell-num">{i === 0 ? "START" : i}</span>
+                {feats.corner ? <span className="corner">C{String(feats.corner)}</span> : null}
+                {icon && <span className="cell-icon">{icon}</span>}
+                <div className="cell-tokens">
+                  {ids.map((id) => (
+                    <Token
+                      key={id}
+                      id={id}
+                      owner={race.racers[id].owner}
+                      tripped={trippedOf(id)}
+                      title={tokenTitle(g, race, id)}
+                      small={ids.length > 2}
+                      badges={hints.badges[id]}
+                    />
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+          <div className="cell finish" style={{ gridColumn: layout.finish.x + 1, gridRow: layout.finish.y + 1 }} title="Finish">
+            <span className="cell-num">FINISH</span>
+            <div className="cell-tokens">
+              {(byCell.get(track.length) ?? []).map((id) => (
+                <Token key={id} id={id} owner={race.racers[id].owner} title={tokenTitle(g, race, id)} small />
+              ))}
+            </div>
+          </div>
+          {interior && (
+            <div className="center" style={{ gridColumn: `2 / ${layout.w}`, gridRow: `2 / ${layout.h}` }}>
+              <Center g={g} race={race} turnOf={shownTurn} dice={diceEntry} feed={feed} current={currentEntry} slow={slow} caughtUp={caughtUp} skip={skip} send={send} afk={afk} hints={hints} />
+            </div>
+          )}
+        </div>
+        {!interior && <Center g={g} race={race} turnOf={shownTurn} dice={diceEntry} feed={feed} current={currentEntry} slow={slow} caughtUp={caughtUp} skip={skip} send={send} afk={afk} hints={hints} />}
+        <TurnOrder g={g} race={{ ...race, current: shownTurn }} />
+        <Lineup g={g} race={{ ...race, current: shownTurn }} trippedOf={trippedOf} posOf={posOf} live={live} trackLength={track.length} hints={hints} />
+      </section>
+      <LogPanel g={g} entries={visible} />
+      {g.phase === "results" && caughtUp && <ResultsOverlay g={g} send={send} />}
+    </div>
+  );
+}
+
+/** Arrow glyph pointing along the direction of travel at space i (opposite for backward arrows). */
+function arrowIcon(layout: ReturnType<typeof layoutTrack>, i: number, v: number) {
+  const here = layout.cells[i];
+  const next = layout.cells[i + 1] ?? layout.finish;
+  let dx = next.x - here.x;
+  let dy = next.y - here.y;
+  if (v < 0) [dx, dy] = [-dx, -dy];
+  const glyph = dx > 0 ? "➡" : dx < 0 ? "⬅" : dy > 0 ? "⬇" : "⬆";
+  return `${glyph}${v > 0 ? "+" : ""}${v}`;
+}
+
+function tokenTitle(g: MatchView, race: RaceState, id: string) {
+  const r = race.racers[id];
+  let t = `${racerTitle(id, r.extra)}\nPlayer: ${g.players[r.owner].name}`;
+  if (r.copyOf) t += `\nCopying: ${RACERS[r.copyOf].name}`;
+  if (r.tripped) t += "\nTripped: skips the next main move";
+  return t;
+}
+
+function Center({
+  g,
+  race,
+  turnOf,
+  dice,
+  feed,
+  current: currentEntry,
+  slow,
+  hints,
+  caughtUp,
+  skip,
+  send,
+  afk,
+}: {
+  g: MatchView;
+  race: RaceState;
+  turnOf: string | null;
+  dice?: LogEntry;
+  feed: LogEntry[];
+  current?: LogEntry;
+  slow: boolean;
+  hints: Hints;
+  caughtUp: boolean;
+  skip: () => void;
+  send: (a: Action) => void;
+  afk: number | null;
+}) {
+  const p = g.pending;
+  const current = turnOf ? race.racers[turnOf] : null;
+  const [afkLeft, setAfkLeft] = useState<number | null>(null);
+  // Keep the last power callout up briefly even once playback has caught up.
+  const [holdI, setHoldI] = useState<number | null>(null);
+  useEffect(() => {
+    if (!currentEntry?.power) return;
+    setHoldI(currentEntry.i);
+    const t = setTimeout(() => setHoldI(null), slow ? 2200 : 1400);
+    return () => clearTimeout(t);
+  }, [currentEntry?.i, currentEntry?.power, slow]);
+  const callout = currentEntry?.power && (!caughtUp || holdI === currentEntry.i) ? currentEntry : null;
+  useEffect(() => {
+    if (afk === null) return setAfkLeft(null);
+    const end = Date.now() + afk;
+    const tick = () => setAfkLeft(Math.max(0, Math.ceil((end - Date.now()) / 1000)));
+    tick();
+    const t = setInterval(tick, 1000);
+    return () => clearInterval(t);
+  }, [afk, p?.prompt]);
+
+  return (
+    <div className="center-inner">
+      <div className="die-box">
+        <div className="dice-row">
+          {dice?.dice?.length ? (
+            dice.dice.map((d, k) => (
+              <div key={k} className="die-with-token">
+                <Die face={d.face} rollKey={dice.i} size={dice.dice!.length > 1 ? 52 : 64} />
+                {dice.dice!.length > 1 && race.racers[d.racer] && <Token id={d.racer} owner={race.racers[d.racer].owner} small />}
+              </div>
+            ))
+          ) : (
+            <Die face={null} />
+          )}
+        </div>
+        {current && (
+          <div className="now">
+            <Token id={current.id} owner={current.owner} />
+            <span>
+              {RACERS[current.id].name.endsWith("s") ? `${RACERS[current.id].name}'` : `${RACERS[current.id].name}'s`} turn
+              <br />
+              <span className="muted">{g.players[current.owner].name}</span>
+            </span>
+          </div>
+        )}
+      </div>
+      <div className="prompt">
+        <div className="feed">
+          {(callout ? feed.filter((l) => l.i !== callout.i).slice(-2) : feed).map((l, k, arr) => (
+            <div key={l.i} className={`feed-line log-${l.kind} ${!callout && k === arr.length - 1 ? "newest" : ""}`}>
+              {l.text}
+            </div>
+          ))}
+        </div>
+        {callout ? (
+          <PowerCallout entry={callout} race={race} />
+        ) : !caughtUp ? null : p && g.phase === "race" ? (
+          p.player === g.you ? (
+            <div className={`ask ${p.tag === "roll" ? "roll" : ""}`}>
+              <div className="ask-text">{p.prompt}</div>
+              <div className="ask-options">
+                {p.options.map((o) => (
+                  <button key={o.id} className={o.id === "roll" ? "primary big-roll" : ""} onClick={() => send({ type: "answer", option: o.id })}>
+                    {o.label}
+                  </button>
+                ))}
+              </div>
+              <RollNotes hints={hints} />
+              {afkLeft !== null && afkLeft <= 30 && <div className="muted small">Auto-choosing in {afkLeft}s</div>}
+            </div>
+          ) : (
+            <div className="muted">
+              Waiting for {g.players[p.player].name}: {p.prompt}
+              <RollNotes hints={hints} />
+            </div>
+          )
+        ) : null}
+        {!caughtUp && (
+          <button className="link skip" onClick={skip}>
+            skip animation ⏩
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function TurnOrder({ g, race }: { g: MatchView; race: RaceState }) {
+  const racerOf = (p: number) => Object.values(race.racers).find((r) => r.owner === p);
+  const extra = race.extraTurns.filter((id) => race.racers[id]?.status === "track");
+  return (
+    <div className="turn-order">
+      <span className="muted">Turn order:</span>
+      {race.order.map((p, k) => {
+        const r = racerOf(p);
+        if (!r) return null;
+        return (
+          <span key={p} className={`snake-chip ${race.current === r.id ? "now" : ""} ${r.status !== "track" ? "done" : ""}`} style={{ borderColor: playerColor(p) }}>
+            {k > 0 && "→ "}
+            {RACERS[r.id].emoji} {RACERS[r.id].name}
+          </span>
+        );
+      })}
+      {extra.length > 0 && (
+        <span className="extra-turns">
+          ⏭ Extra turn{extra.length > 1 ? "s" : ""} next: {extra.map((id) => `${RACERS[id].emoji} ${RACERS[id].name}`).join(", ")}
+        </span>
+      )}
+      {race.rolloff && race.rolloff.length > 0 && (
+        <details className="rolloff-details">
+          <summary className="muted">First player roll-off</summary>
+          <Rolloff g={g} rounds={race.rolloff} label="" />
+        </details>
+      )}
+    </div>
+  );
+}
+
+function PowerCallout({ entry, race }: { entry: LogEntry; race: RaceState }) {
+  const { holder, power } = entry.power!;
+  const h = race.racers[holder];
+  const def = RACERS[power];
+  if (!h || !def) return null;
+  const copied = power !== holder;
+  // The title already names the racer and power, so drop a leading "Pep's Pep Talk: ".
+  const idx = entry.text.indexOf(`${def.power}: `);
+  const text = idx >= 0 && idx < 40 ? entry.text.slice(idx + def.power.length + 2) : entry.text;
+  return (
+    <div key={entry.i} className="ask callout">
+      <div className="callout-head">
+        <Token id={holder} owner={h.owner} />
+        <div>
+          <div className="callout-title">
+            {RACERS[holder].name} · <span className="callout-power">{def.power}</span>
+            {copied && <span className="muted small"> (from {def.name})</span>}
+          </div>
+          <div className="callout-text">{text}</div>
+        </div>
+      </div>
+      <div className="callout-rule">{def.text}</div>
+    </div>
+  );
+}
+
+function RollNotes({ hints }: { hints: Hints }) {
+  if (!hints.rollNotes.length) return null;
+  return (
+    <ul className="roll-notes">
+      {hints.rollNotes.map((n, k) => (
+        <li key={k}>{n}</li>
+      ))}
+    </ul>
+  );
+}
+
+function Lineup({
+  g,
+  race,
+  trippedOf,
+  posOf,
+  live,
+  trackLength,
+  hints,
+}: {
+  g: MatchView;
+  race: RaceState;
+  trippedOf: (id: string) => boolean;
+  posOf: (id: string) => number | null;
+  live: boolean;
+  trackLength: number;
+  hints: Hints;
+}) {
+  return (
+    <div className="lineup">
+      {race.order.map((p) => {
+        const r = Object.values(race.racers).find((x) => x.owner === p);
+        if (!r) return null;
+        const d = RACERS[r.id];
+        const pos = posOf(r.id);
+        const status =
+          live && r.place
+            ? `🏁 ${ordinal(r.place)}`
+            : pos === null
+              ? "💀 out"
+              : pos >= trackLength
+                ? "🏁 finished"
+                : trippedOf(r.id)
+                  ? `space ${pos} · tripped`
+                  : `space ${pos}`;
+        const oracle = r.mem.oracle as string | undefined;
+        const guess = race.turn?.flags[`guess:${r.id}`];
+        return (
+          <div key={r.id} className={`lineup-row ${race.current === r.id ? "current" : ""} ${r.status !== "track" ? "gone" : ""}`} title={tokenTitle(g, race, r.id)}>
+            <Token id={r.id} owner={p} tripped={trippedOf(r.id)} badges={hints.badges[r.id]} />
+            <div className="lineup-text">
+              <div>
+                <b>{d.name}</b> <span className="muted">({g.players[p].name})</span> <span className="lineup-status">{status}</span>
+              </div>
+              <div className="small">
+                <b>{d.power}:</b> {d.text}
+              </div>
+              {r.extra && RACERS[r.extra] && (
+                <div className="small borrowed">
+                  + {RACERS[r.extra].emoji} <b>{RACERS[r.extra].power}:</b> {RACERS[r.extra].text}
+                </div>
+              )}
+              {r.copyOf && RACERS[r.copyOf] && <div className="small borrowed">🪞 copying {RACERS[r.copyOf].name}</div>}
+              {oracle && RACERS[oracle] && <div className="small borrowed">🔮 foresees {RACERS[oracle].emoji} {RACERS[oracle].name} winning</div>}
+              {guess !== undefined && <div className="small borrowed">🎓 called a {String(guess)} this turn</div>}
+              {(hints.badges[r.id] ?? []).map((b, k) => (
+                <div key={k} className="small hint">
+                  {b.icon} {b.label}
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function LogPanel({ g, entries }: { g: MatchView; entries: LogEntry[] }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    ref.current?.scrollTo({ top: ref.current.scrollHeight });
+  }, [entries.length]);
+  return (
+    <aside className="log" ref={ref}>
+      <h3>What happened</h3>
+      {entries.map((l) => (
+        <div key={l.i} className={`log-${l.kind}`}>
+          {l.text}
+        </div>
+      ))}
+      {!entries.length && <div className="muted">{g.phase === "race" ? "The race is about to begin…" : ""}</div>}
+    </aside>
+  );
+}
+
+function ResultsOverlay({ g, send }: { g: MatchView; send: (a: Action) => void }) {
+  const idx = g.results.length - 1;
+  const ready = g.you >= 0 && g.ready[g.you];
+  return (
+    <div className="overlay">
+      <div className="card overlay-card">
+        <ResultTable g={g} index={idx} />
+        <h3>Scores</h3>
+        <ol>
+          {g.players
+            .map((p, i) => ({ p, i }))
+            .sort((a, b) => g.scores[b.i] - g.scores[a.i])
+            .map(({ p, i }) => (
+              <li key={i}>
+                <span className="dot" style={{ background: playerColor(i) }} /> {p.name}: <b>{g.scores[i]}</b>
+              </li>
+            ))}
+        </ol>
+        {g.you >= 0 && (
+          <button className="primary big" disabled={ready} onClick={() => send({ type: "ready" })}>
+            {ready ? "Waiting for others…" : idx + 1 < g.settings.races ? "On to the next race" : "See final results"}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Done({ g, isHost }: { g: MatchView; isHost: boolean }) {
+  return (
+    <section className="panel done">
+      <h2>
+        🏆 {g.winners.map((w) => g.players[w].name).join(" & ")} {g.winners.length > 1 ? "win together! 🎉" : "wins!"}
+      </h2>
+      <ol className="final">
+        {g.players
+          .map((p, i) => ({ p, i }))
+          .sort((a, b) => g.scores[b.i] - g.scores[a.i])
+          .map(({ p, i }) => (
+            <li key={i}>
+              <span className="dot" style={{ background: playerColor(i) }} /> {p.name}: <b>{g.scores[i]}</b> pts
+            </li>
+          ))}
+      </ol>
+      {g.results.map((r) => (
+        <ResultTable key={r.index} g={g} index={r.index} />
+      ))}
+      <Teams g={g} />
+      {isHost ? (
+        <button className="primary big" onClick={() => getSocket().emit("room:abort")}>
+          Back to the lobby
+        </button>
+      ) : (
+        <p className="muted">The host can start a new game from the lobby.</p>
+      )}
+    </section>
+  );
+}

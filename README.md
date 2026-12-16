@@ -1,0 +1,87 @@
+# Chaos Dash
+
+A chaotic racing game for 2–6 players in the browser. Draft two racers with wild powers, secretly send one into each of two races around the Fern Gully Loop, and watch the powers chain into each other. Finish 1st or 2nd and grab stars to score. Any seat can be a human (over WebSockets) or an AI.
+
+## Run it
+
+```bash
+npm ci
+npm run build
+npm start                # http://127.0.0.1:3000 (PORT=3001 npm start to pick another port)
+npm run dev              # dev server with reload
+```
+
+The server binds `127.0.0.1` unless `HOST` is set. To play with friends on other machines without deploying, use an SSH tunnel, or deploy to Render (below).
+
+## Verify
+
+```bash
+npx tsc --noEmit                         # typecheck
+npm test                                 # rules unit tests with scripted dice (scripts/test.ts)
+npm run simulate 1000                    # AI-only matches: no illegal actions, races end, per-racer win rates
+npx next build                           # production build
+npm start & npm run e2e -- http://127.0.0.1:3000   # 3 socket clients + 1 AI play a full match
+```
+
+The e2e run checks that secret picks stay hidden until everyone has chosen, that server-only state (RNG, replay snapshots) never reaches clients, that guests can't start the game, and that the match ends.
+
+## Architecture
+
+```
+server.ts                  Next + Socket.IO on one port; /healthz; binds 127.0.0.1 unless HOST is set
+src/game/types.ts          MatchState, RaceState, events, actions, views
+src/game/defs.ts           RacerDef / PowerHooks / TrackDef / TrackFeature interfaces
+src/game/race.ts           Rules engine: Ctx (event queue, trigger order, move/warp/trip/...), turn procedure
+src/game/match.ts          Draft, secret picks, races, scoring, resumable segments, applyAction, viewFor
+src/game/racers/*.ts       One module per racer power; racers/index.ts registers them
+src/game/tracks/*.ts       Track data (fernGully.ts), feature modules (features.ts), layout
+src/game/ai.ts             Heuristic AI; also the AFK default for humans
+src/game/sandbox.ts        Racer sandbox for tests (place racers, script dice/answers, run a turn)
+src/server/rooms.ts        Rooms, seats, host controls, AI pacing, AFK timeouts, caps
+app/room/[code]/Game.tsx   Draft, pick, race board (step-by-step playback), results
+```
+
+**Resolution model.** Everything that happens in a race is an event (`moved`, `stopped`, `warped`, `faceFinal`, `powerUsed`, `tripped`, `finished`, `turnEnd`, ...) on a FIFO queue. Each event goes to track space effects first, then the current player's racer, then the other racers clockwise. Power effects push new events until the queue is empty. An exact repeat of (holder, power, event) inside one turn is refused, which stops loops like Jitters and Boulder after one pass while letting progressing chains (Jitters and Tagalong) run on.
+
+**Choices pause anywhere.** A race setup or a turn is a *segment*. When a power needs a decision, `ask()` throws a pause. The match keeps the segment's starting snapshot and the answers so far, and on each answer replays the segment deterministically (the seeded RNG lives in state). Nested choices work to any depth. Only the snapshot, RNG and scripted dice are server-only; `viewFor` strips them and hides other players' picks during the pick phase.
+
+## Stage 2: adding racers and tracks
+
+- **Racer:** copy any file in `src/game/racers/`, give it a new `id`, name, emoji, color, power text and hooks (see `PowerHooks` in `defs.ts`), then add one import and one array entry in `racers/index.ts`. No engine edits.
+- **On-screen hints (optional):** a racer can add `boardMarks` (icons on spaces, like Boulder's blocked space), `badges` (icons on tokens, like Oracle's pick) and `rollNotes` (lines shown at the roll prompt, like "1: Wiggles cancels your move"). They're read-only and computed on the client (`src/game/hints.ts`). Main-move modifiers are previewed automatically from `mainMoveModifier`.
+- **Track:** add a data file like `tracks/fernGully.ts` (`length`, `corners`, `spaces`) and list it in `tracks/index.ts`. The board layout is computed from the corners. A new space feature (portal, warp...) is one entry in `tracks/features.ts` with an `onStop` hook.
+- **Test it:** `new Sandbox([{ id: "myRacer", pos: 3 }, "echo"]).dice(4).answer("yes").turn("myRacer")`, then assert `sb.pos(...)`. `echo` makes a good power-less filler in race 1.
+- **Balance:** `npm run simulate 2000` prints per-racer win and top-2 rates.
+- **Scoring:** `DEFAULT_SCORING` in `match.ts`.
+
+## Rulings
+
+Rules the spec left open, decided here (easy to change):
+
+- **Jitters:** any racer power that actually changes something counts: movement, trip, warp, points, turn order, knockout, a main-move modifier that changes the distance, Boulder bumping someone, Referee blocking. Track spaces and any Can't Sit Still movement don't count.
+- **Magnet:** each pull is a real move (passing, arrows and stops trigger), resolved in trigger order. The +1 bonus counts racers on Magnet's space just before the main move.
+- **Boulder:** an arriving racer is placed on the space behind (it stops there). If that is where it started, it didn't move at all. When Boulder itself stops on racers, they're warped to the space behind. Start is exempt.
+- **Referee:** applies to every forward move, not just main moves. An overshoot is a move of 0 and triggers nothing.
+- **Oracle:** predicts any other racer (not itself), at the start of its first turn. Only a 1st-place finish by that racer ends the race.
+- **Mimic:** re-checks the lead before every event and at turn start; asks its owner when the lead is tied. It copies a leader's borrowed power if it has one (Mystery Box, Echo). No power while it is the sole leader.
+- **Mystery Box / Echo:** gain the power for the race, and its "before my race" effect runs immediately (Echo copying Uphill gains 4 points). Echo can pick any earlier 1st-place racer except itself.
+- **Brewster:** "move 4 instead" makes the roll count as a 4, so 1-triggers (Wiggles, Cutter) don't fire.
+- **Roll order:** roll → rerolls (Abra, Lucky Lou) → the roller's own face changes (Brewster) → face triggers (Wiggles, Sidekick, Cutter, Uphill, Prof. Guess) → own distance (Boomer doubles) → modifiers (Zeppo, Dash, Sludge, Captain Whistle, Magnet) → move. Face triggers read the final die face, not the doubled distance.
+- **Main move consumed vs never happened:** Wiggles and Uphill (on a 6) consume it after the roll. Swapsy's swap replaces it (a warp, no roll). Stilts' 5 *is* the main move, so modifiers apply but no die face exists. Referee's block is a main move of 0. A tripped racer has no main move at all (no roll).
+- **Tripped racers:** "before my main move" powers still fire (Prof. Guess isn't offered since there's nothing to predict).
+- **Sir Clash:** triggers when anyone stops on Clash's space or Clash stops on others; Clash picks one opponent to challenge. The rolls aren't main moves.
+- **Tagalong:** may follow a racer who started a move on its space, including to the finish line.
+- **Razz:** counts every racer, including Razz.
+- **Cupid:** counts every stop, including Cupid's own and warps.
+- **Underdog:** needs at least one other racer on the track.
+- **Cutter / Prof. Guess:** extra turns are taken in the order earned, then normal order resumes after the player whose turn it was.
+- **Roll-offs:** players tied for the highest roll reroll among themselves until one is highest.
+- **Race 2 first player:** ranking is finishers in order, then racers on the track by position, then knocked-out racers (first knocked out is last). On a tie, the player later in race-1 turn order counts as farther behind.
+- **No racer can still finish:** if two full rounds pass with nobody changing space (e.g. Dash alone on the track, always alone in the lead), the race ends. Hard caps: 250 turns per race, 3000 events per turn.
+- **Race 2 pick:** with 2 racers each, the race 2 racer is forced, so it is picked automatically.
+- **AFK:** a human who doesn't act within 60 seconds gets the AI's choice.
+- **Slow AI (room setting, on by default):** AI players pause longer before acting and moves animate 1.5× slower. Only the host can toggle it, in the lobby or mid-game; everyone sees whether it's on.
+
+## Deploy (Render free tier)
+
+`render.yaml` defines a Blueprint: Render → New → Blueprint → this repo. It sets `HOST=0.0.0.0` (so Render's proxy can reach the container), a single instance (rooms live in memory), and `/healthz`. The free tier sleeps after ~15 minutes idle and rooms are lost on sleep or redeploy. Anyone with the URL can create or join rooms; there are no accounts. Caps: 300 rooms, 5 room creations per connection, 16KB messages.
