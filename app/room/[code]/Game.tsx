@@ -342,7 +342,9 @@ function Race({ g, send, afk, pb, slow }: { g: MatchView; send: (a: Action) => v
   const currentEntry = raceLog[raceLog.length - 1];
   const currentRepeat = raceLog.length > 0 && isRepeatCallout(raceLog, raceLog.length - 1);
   // Whose turn is on screen: follows playback, not live state.
-  const shownTurn = caughtUp ? race.current : ([...raceLog].reverse().find((l) => l.turnOf)?.turnOf ?? race.current);
+  // Before the first turn header has played (race setup: "before my race" powers), nobody's turn is shown.
+  const lastTurnShown = [...raceLog].reverse().find((l) => l.turnOf)?.turnOf ?? null;
+  const shownTurn = caughtUp ? race.current : lastTurnShown;
 
   const racers = race.order.map((p) => Object.values(race.racers).find((r) => r.owner === p)!).filter(Boolean);
   const byCell = new Map<number, string[]>();
@@ -525,6 +527,15 @@ function Center({
             <Die face={null} size={compact ? 44 : 64} />
           )}
         </div>
+        {!current && g.phase === "race" && (
+          <div className="now muted">
+            <span>
+              Before the race
+              <br />
+              <span className="small">&quot;before my race&quot; powers</span>
+            </span>
+          </div>
+        )}
         {current && (
           <div className="now">
             <Token id={current.id} owner={current.owner} />
