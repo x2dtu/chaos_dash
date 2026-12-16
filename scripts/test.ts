@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 import { computeHints } from "../src/game/hints";
 import { isRepeatCallout } from "../src/game/pacing";
-import { applyAction, createMatch, runSegment, viewFor } from "../src/game/match";
+import { smartChoice } from "../src/game/smart";
+import { applyAction, createMatch, resumeSegment, runSegment, viewFor } from "../src/game/match";
 import { ROSTER_IDS } from "../src/game/racers";
 import { Sandbox } from "../src/game/sandbox";
 import { TRACKS } from "../src/game/tracks";
@@ -469,6 +470,46 @@ test("pacing: a run of only 2 (Sir Clash's challenge + the winner's move) plays 
   const idx = sb.s.log.map((l, k) => (l.power?.power === "clash" ? k : -1)).filter((k) => k >= 0);
   assert.equal(idx.length, 2);
   for (const k of idx) assert.equal(isRepeatCallout(sb.s.log, k), false);
+});
+
+// ---------- look-ahead AI ----------
+const fg = { trackId: "fern-gully" };
+test("smart AI: Stilts rolls instead of striding 5 onto the rock at 5", () => {
+  const sb = new Sandbox(["stilts", "echo"], fg);
+  sb.setNext("stilts");
+  runSegment(sb.s, "turn");
+  assert.deepEqual(sb.s.pending?.options.map((o) => o.id), ["roll", "alt:stilts:5"]);
+  const c = smartChoice(sb.s, 0, 200)!;
+  assert.equal(c.heuristic, "alt:stilts:5", "the old rule always took the 5");
+  assert.equal(c.option, "roll", JSON.stringify(c.values));
+});
+test("smart AI: keeps a bad roll rather than let Lucky Lou step onto a star", () => {
+  const sb = new Sandbox([{ id: "echo", pos: 20 }, { id: "lou", pos: 12 }], fg).dice(2);
+  sb.setNext("echo");
+  runSegment(sb.s, "turn");
+  resumeSegment(sb.s, "roll");
+  assert.equal(sb.s.pending?.tag, "reroll");
+  const c = smartChoice(sb.s, 0, 200)!;
+  assert.equal(c.heuristic, "reroll:lou:lou", "the old rule rerolls a 2");
+  assert.equal(c.option, "keep", JSON.stringify(c.values));
+});
+test("smart AI: rerolls a decent roll to make Lucky Lou step onto a rock", () => {
+  const sb = new Sandbox([{ id: "echo", pos: 2 }, { id: "lou", pos: 16 }], fg).dice(4);
+  sb.setNext("echo");
+  runSegment(sb.s, "turn");
+  resumeSegment(sb.s, "roll");
+  const c = smartChoice(sb.s, 0, 200)!;
+  assert.equal(c.heuristic, "keep", "the old rule keeps a 4");
+  assert.equal(c.option, "reroll:lou:lou", JSON.stringify(c.values));
+});
+test("smart AI: look-ahead never changes the real game", () => {
+  const sb = new Sandbox([{ id: "echo", pos: 2 }, { id: "lou", pos: 16 }], fg).dice(4);
+  sb.setNext("echo");
+  runSegment(sb.s, "turn");
+  resumeSegment(sb.s, "roll");
+  const before = JSON.stringify(sb.s);
+  smartChoice(sb.s, 0, 50);
+  assert.equal(JSON.stringify(sb.s), before);
 });
 
 // ---------- match flow ----------

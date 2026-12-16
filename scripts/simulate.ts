@@ -4,11 +4,19 @@
 import { chooseAction } from "../src/game/ai";
 import { actingPlayers, applyAction, createMatch, viewFor } from "../src/game/match";
 import { RACERS, ROSTER_IDS } from "../src/game/racers";
+import { smartAnswer } from "../src/game/smart";
 import type { MatchState } from "../src/game/types";
 
 const games = Number(process.argv[2] ?? 300);
 const seedArg = process.argv.indexOf("--seed");
 const baseSeed = seedArg > 0 ? Number(process.argv[seedArg + 1]) : 1;
+// --smart: seat 0 uses the look-ahead AI for in-race choices (the others use the heuristic). --smart-all: every seat.
+const smartAll = process.argv.includes("--smart-all");
+const smartSeat0 = smartAll || process.argv.includes("--smart");
+const playersArg = process.argv.indexOf("--players");
+const fixedPlayers = playersArg > 0 ? Number(process.argv[playersArg + 1]) : 0;
+let seat0Share = 0;
+let fairShare = 0;
 
 const stats: Record<string, { races: number; wins: number; seconds: number; points: number }> = {};
 for (const id of ROSTER_IDS) stats[id] = { races: 0, wins: 0, seconds: 0, points: 0 };
@@ -24,7 +32,7 @@ let stalled = 0;
 const t0 = Date.now();
 
 for (let g = 0; g < games; g++) {
-  const n = 2 + (g % 5);
+  const n = fixedPlayers || 2 + (g % 5);
   const players = Array.from({ length: n }, (_, i) => ({ name: `AI${i}`, kind: "ai" as const }));
   const s: MatchState = createMatch(players, { trackId: "fern-gully", races: 2 }, baseSeed * 100003 + g);
   let steps = 0;
@@ -43,7 +51,8 @@ for (let g = 0; g < games; g++) {
       break;
     }
     const p = acting[0];
-    const action = chooseAction(viewFor(s, p));
+    const smart = smartSeat0 && (smartAll || p === 0) ? smartAnswer(s, p) : null;
+    const action = smart ? { type: "answer" as const, option: smart } : chooseAction(viewFor(s, p));
     if (!action) {
       console.error(`game ${g}: AI had no action in ${s.phase}`);
       errors++;
@@ -79,6 +88,8 @@ for (let g = 0; g < games; g++) {
   // Score sanity: every score is an integer and the total is bounded.
   for (const sc of s.scores) if (!Number.isInteger(sc) || sc < -50 || sc > 200) { console.error(`game ${g}: odd score ${sc}`); errors++; }
   if (s.phase === "done" && !s.winners.length) { console.error(`game ${g}: no winners`); errors++; }
+  if (s.winners.includes(0)) seat0Share += 1 / s.winners.length;
+  fairShare += 1 / n;
 }
 
 const rows = Object.entries(stats)
@@ -90,4 +101,7 @@ console.log(
   `${games} games, ${racesRun} races, ${turns} turns (avg ${(turns / Math.max(1, racesRun)).toFixed(1)}/race, longest ${longest}), ${actions} actions in ${Date.now() - t0}ms`,
 );
 console.log(`errors: ${errors}, engine errors: ${engineErrors}, chain overloads: ${overloads}, turn-capped races: ${capped}, ended with no possible finisher: ${stalled}`);
+console.log(
+  `seat 0 (${smartAll ? "all seats look-ahead" : smartSeat0 ? "look-ahead AI" : "heuristic AI"}) won ${((100 * seat0Share) / games).toFixed(1)}% of games; an even share would be ${((100 * fairShare) / games).toFixed(1)}%`,
+);
 if (errors || engineErrors) process.exit(1);

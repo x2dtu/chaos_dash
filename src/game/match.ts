@@ -156,9 +156,10 @@ function strip(s: MatchState): string {
   return JSON.stringify({ ...s, seg: null, pending: null, log: [] });
 }
 
-export function runSegment(s: MatchState, kind: "setup" | "turn") {
+export function runSegment(s: MatchState, kind: "setup" | "turn", reseed?: Ctx["reseed"]) {
   if (!s.seg) s.seg = { kind, snap: strip(s), logLen: s.log.length, answers: [] };
   const c = new Ctx(s, s.seg.answers);
+  c.reseed = reseed;
   try {
     if (s.seg.kind === "setup") runSetup(c);
     else runTurn(c);
@@ -176,7 +177,7 @@ export function runSegment(s: MatchState, kind: "setup" | "turn") {
       return;
     }
     // A bug in a power must not freeze the room: report it and carry on with the next turn.
-    console.error("[engine] error during", kind, e);
+    if (!reseed) console.error("[engine] error during", kind, e);
     syslog(s, `⚠ Engine error: ${(e as Error)?.message ?? e}`);
     if (!s.race!.setupDone) s.race!.setupDone = true;
     s.race!.turn = null;

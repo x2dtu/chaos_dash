@@ -2,6 +2,7 @@ import type { Server, Socket } from "socket.io";
 import { answerPending, chooseAction } from "../game/ai";
 import { actingPlayers, applyAction, clampSettings, createMatch, MAX_PLAYERS, MIN_PLAYERS, viewFor } from "../game/match";
 import { calloutMs, isRepeatCallout } from "../game/pacing";
+import { smartAnswer } from "../game/smart";
 import type { Action, MatchSettings, MatchState } from "../game/types";
 import type { LobbyView, RoomUpdate } from "./protocol";
 
@@ -150,7 +151,9 @@ export function registerRooms(io: Server) {
         const now = actingPlayers(g).find((p) => g.players[p].kind === "ai");
         if (now === undefined) return;
         room.logSeen = g.log.length;
-        const action = chooseAction(viewFor(g, now));
+        // In-race choices use the look-ahead AI; everything else (draft, picks) the heuristic.
+        const smart = smartAnswer(g, now);
+        const action: Action | null = smart ? { type: "answer", option: smart } : chooseAction(viewFor(g, now));
         const err = action ? applyAction(g, now, action) : "AI had no move";
         if (err) console.error(`[room ${room.code}] AI error: ${err}`);
         void broadcast(room);
@@ -172,7 +175,12 @@ export function registerRooms(io: Server) {
           room.afkDeadline = null;
           if (room.game !== g || !actingPlayers(g).includes(human)) return;
           const v = viewFor(g, human);
-          const action: Action | null = g.phase === "race" && g.pending ? { type: "answer", option: answerPending(v) } : chooseAction(v);
+          const smart = smartAnswer(g, human);
+          const action: Action | null = smart
+            ? { type: "answer", option: smart }
+            : g.phase === "race" && g.pending
+              ? { type: "answer", option: answerPending(v) }
+              : chooseAction(v);
           if (action) {
             room.logSeen = g.log.length;
             const err = applyAction(g, human, action);

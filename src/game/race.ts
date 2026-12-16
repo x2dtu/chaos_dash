@@ -29,6 +29,11 @@ export class Ctx {
   seen = new Set<string>();
   processed = 0;
   overloaded = false;
+  /**
+   * AI look-ahead only: when answer number `at` is replayed, replace the RNG with `rng` (and drop scripted dice),
+   * so what happens after the choice uses fresh dice rather than the real upcoming ones.
+   */
+  reseed?: { at: number; rng: number };
 
   constructor(
     public s: MatchState,
@@ -152,7 +157,13 @@ export class Ctx {
   ask(player: number, p: Omit<Pending, "player">, force = false): string {
     if (p.options.length === 1 && !force) return p.options[0].id;
     const i = this.askIdx++;
-    if (i < this.answers.length) return this.answers[i];
+    if (i < this.answers.length) {
+      if (this.reseed && i === this.reseed.at) {
+        this.s.rng = this.reseed.rng;
+        this.s.script = [];
+      }
+      return this.answers[i];
+    }
     throw new Pause({ player, ...p });
   }
   yesNo(holder: RacerId, tag: string, prompt: string, yes = "Yes", no = "No"): boolean {
