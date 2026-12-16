@@ -4,6 +4,30 @@ import { computeHints } from "../src/game/hints";
 import { applyAction, createMatch, runSegment, viewFor } from "../src/game/match";
 import { ROSTER_IDS } from "../src/game/racers";
 import { Sandbox } from "../src/game/sandbox";
+import { TRACKS } from "../src/game/tracks";
+
+// Racer tests run on a fixed test track, so redesigning the real boards doesn't break them.
+TRACKS["test-track"] = {
+  id: "test-track",
+  name: "Test Track",
+  length: 30,
+  corners: [11, 15],
+  spaces: {
+    1: { star: true },
+    5: { arrow: 2 },
+    8: { trip: true },
+    11: { corner: 1 },
+    13: { star: true },
+    15: { corner: 2 },
+    17: { arrow: 3 },
+    19: { trip: true },
+    21: { arrow: -3 },
+    23: { arrow: 1 },
+    25: { star: true },
+    27: { trip: true },
+  },
+};
+Sandbox.defaultTrack = "test-track";
 
 const tests: [string, () => void][] = [];
 const test = (name: string, fn: () => void) => tests.push([name, fn]);
@@ -11,9 +35,9 @@ const yes = () => "yes";
 
 // ---------- core rules ----------
 test("main move, star point, arrows chain", () => {
-  const sb = new Sandbox(["echo", "referee"]).dice(2);
-  sb.turn("echo");
-  assert.equal(sb.pos("echo"), 2);
+  const sb = new Sandbox(["echo", "referee"]).dice(1);
+  sb.turn("echo"); // space 1 is a star
+  assert.equal(sb.pos("echo"), 1);
   assert.equal(sb.score("echo"), 1);
   const sb2 = new Sandbox([{ id: "echo", pos: 2 }, "referee"]).dice(3);
   sb2.turn("echo"); // 5 is an arrow +2 → 7
@@ -52,6 +76,28 @@ test("moves never go back past Start", () => {
   const sb = new Sandbox([{ id: "rambler", pos: 0 }, { id: "echo", pos: 1 }]).dice(3);
   sb.turn("rambler"); // passes echo at 1 → echo −2 clamps to 0
   assert.equal(sb.pos("echo"), 0);
+});
+
+test("Fern Gully Loop layout: rocks, arrows and stars", () => {
+  const fg = { trackId: "fern-gully" };
+  const at = (start: number, roll: number) => {
+    const sb = new Sandbox([{ id: "echo", pos: start }, "referee"], fg).dice(roll);
+    sb.turn("echo");
+    return sb;
+  };
+  assert.equal(at(0, 1).score("echo"), 1, "1 is a star");
+  assert.equal(at(0, 5).r("echo").tripped, true, "5 is a rock");
+  assert.equal(at(4, 3).pos("echo"), 10, "7 is +3");
+  assert.equal(at(9, 2).pos("echo"), 12, "11 is +1 (and Corner 1)");
+  assert.equal(at(10, 3).score("echo"), 1, "13 is a star");
+  assert.equal(at(12, 3).r("echo").tripped, false, "15 is plain (Corner 2)");
+  assert.equal(at(14, 2).pos("echo"), 12, "16 is −4");
+  assert.equal(at(14, 3).r("echo").tripped, true, "17 is a rock");
+  assert.equal(at(20, 3).pos("echo"), 25, "23 is +2");
+  assert.equal(at(20, 4).pos("echo"), 22, "24 is −2");
+  assert.equal(at(22, 4).r("echo").tripped, true, "26 is a rock");
+  assert.equal(at(20, 2).pos("echo"), 22, "22 is plain now");
+  assert.equal(at(5, 3).r("echo").tripped, false, "8 is plain now");
 });
 
 // ---------- one test per racer ----------
@@ -236,10 +282,10 @@ test("Stilts: move 5 instead of rolling", () => {
   assert.equal(sb.pos("stilts"), 7, "5 is an arrow +2");
 });
 test("Underdog: alone in last → +1 point", () => {
-  const sb = new Sandbox(["underdog", { id: "echo", pos: 4 }]).dice(1);
+  const sb = new Sandbox(["underdog", { id: "echo", pos: 4 }]).dice(3);
   sb.turn("underdog");
   assert.equal(sb.score("underdog"), 1);
-  const sb2 = new Sandbox(["underdog", "echo"]).dice(1);
+  const sb2 = new Sandbox(["underdog", "echo"]).dice(3);
   sb2.turn("underdog");
   assert.equal(sb2.score("underdog"), 0, "tied for last: not alone");
 });

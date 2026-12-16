@@ -25,6 +25,8 @@ export function defaultAnswer(p: Pending): string {
 }
 
 export class Sandbox {
+  /** Track used when none is given. Tests point this at a fixed test track so board edits don't break them. */
+  static defaultTrack = DEFAULT_TRACK;
   s: MatchState;
   /** Queue of answers consumed in order; falls back to defaultAnswer. Entries can be functions. */
   answers: (string | Answerer)[] = [];
@@ -42,7 +44,7 @@ export class Sandbox {
     });
     this.s = {
       players: list.map((r) => ({ name: `P${r.id}`, kind: "ai" })),
-      settings: { trackId: opts.trackId ?? DEFAULT_TRACK, races: 2 },
+      settings: { trackId: opts.trackId ?? Sandbox.defaultTrack, races: 2 },
       scoring: DEFAULT_SCORING,
       phase: "race",
       scores: list.map(() => 0),
