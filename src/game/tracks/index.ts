@@ -1,9 +1,11 @@
 import type { TrackDef } from "../defs";
 import { fernGully } from "./fernGully";
+import { whirlpoolBay } from "./whirlpoolBay";
 
 /** Track registry. Stage 2: add a data file and list it here. */
 export const TRACKS: Record<string, TrackDef> = {
   [fernGully.id]: fernGully,
+  [whirlpoolBay.id]: whirlpoolBay,
 };
 export const DEFAULT_TRACK = fernGully.id;
 

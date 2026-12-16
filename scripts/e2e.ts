@@ -21,6 +21,8 @@ async function main() {
   console.log("room", code);
   for (let i = 0; i < clients.length; i++) await ack(clients[i], "room:join", { code, name: names[i], token: tokens[i] });
   clients[0].emit("room:addAi");
+  // This tests the server logic, not the pacing; the UI test covers Slow AI.
+  clients[0].emit("room:settings", { slowAi: false });
 
   const denied = await ack<{ error?: string }>(clients[1], "room:start");
   if (!denied.error) fail("a guest was allowed to start");

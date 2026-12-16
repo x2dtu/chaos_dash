@@ -188,7 +188,8 @@ export type RaceEvent =
   | { t: "rerolled"; racer: RacerId; source: string; n: number }
   | { t: "faceFinal"; racer: RacerId; face: number }
   | { t: "moved"; racer: RacerId; from: number; to: number; passed: RacerId[]; kind: MoveKind; by?: Cause }
-  | { t: "stopped"; racer: RacerId; space: number; others: RacerId[]; via: "move" | "warp" }
+  /** `src`: the track feature that warped the racer here, if any (e.g. "whirl"). */
+  | { t: "stopped"; racer: RacerId; space: number; others: RacerId[]; via: "move" | "warp"; src?: string }
   | { t: "warped"; racer: RacerId; from: number; to: number; by?: Cause }
   | { t: "powerUsed"; holder: RacerId; power: string; what: string }
   | { t: "tripped"; racer: RacerId }

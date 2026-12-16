@@ -228,7 +228,7 @@ export class Ctx {
           const key = `track|${k}|${JSON.stringify(ev)}`;
           if (this.seen.has(key)) continue;
           this.seen.add(key);
-          f.onStop(this, ev.racer, v);
+          f.onStop(this, ev.racer, v, ev);
         }
       }
       for (const [holder, d, p] of [...this.powers()]) {
@@ -365,7 +365,8 @@ export class Ctx {
   }
 
   /** Place a racer directly on a space. Not a move, but it is stopping there. */
-  warp(id: RacerId, space: number, cause?: Cause, text?: string): boolean {
+  /** `src` names the track feature doing the warp (e.g. "whirl"), so it can tell its own arrivals apart. */
+  warp(id: RacerId, space: number, cause?: Cause, text?: string, src?: string): boolean {
     if (!this.onTrack(id)) return false;
     const rs = this.r(id);
     const from = rs.pos;
@@ -374,11 +375,11 @@ export class Ctx {
     to = r2.space;
     if (to === from) return false;
     rs.pos = to;
-    this.log(text ?? `${this.causeText(cause)}${this.name(id)} warps to space ${to}`, "power");
+    this.log(text ?? `${this.causeText(cause)}${this.name(id)} warps to space ${to}`, src ? "track" : "power");
     this.emit({ t: "warped", racer: id, from, to, by: cause });
     this.used(cause, `warp ${id} ${from}->${to}`);
     if (r2.cause) this.used(r2.cause, `bump ${id} ${to}`);
-    this.emit({ t: "stopped", racer: id, space: to, others: this.at(to, id), via: "warp" });
+    this.emit({ t: "stopped", racer: id, space: to, others: this.at(to, id), via: "warp", src });
     return true;
   }
 

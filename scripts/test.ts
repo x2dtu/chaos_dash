@@ -102,6 +102,71 @@ test("Fern Gully Loop layout: rocks, arrows and stars", () => {
   assert.equal(at(5, 3).r("echo").tripped, false, "8 is plain now");
 });
 
+test("every track: arrows and whirls stay on the board; whirls pair up both ways", () => {
+  for (const t of Object.values(TRACKS)) {
+    for (const [sp, f] of Object.entries(t.spaces)) {
+      const i = Number(sp);
+      assert.ok(i > 0 && i < t.length, `${t.id}: feature on space ${i} is off the board`);
+      if ("arrow" in f) {
+        const to = i + Number(f.arrow);
+        assert.ok(to >= 0 && to < t.length, `${t.id}: arrow on ${i} leads off the board`);
+      }
+      if ("whirl" in f) {
+        const to = Number(f.whirl);
+        assert.ok(to > 0 && to < t.length && to !== i, `${t.id}: whirl on ${i} leads to ${to}`);
+        assert.equal(Number(t.spaces[to]?.whirl), i, `${t.id}: whirl ${i}→${to} has no matching end on ${to}`);
+      }
+    }
+  }
+});
+
+const wb = { trackId: "whirlpool-bay" };
+test("whirl: stopping on the near end warps you forward to the far end", () => {
+  const sb = new Sandbox(["echo", "referee"], wb).dice(3);
+  sb.turn("echo");
+  assert.equal(sb.pos("echo"), 9);
+});
+test("whirl: stopping on the far end warps you back to the near end, once (no bouncing)", () => {
+  const sb = new Sandbox([{ id: "echo", pos: 7 }, "referee"], wb).dice(2);
+  sb.turn("echo");
+  assert.equal(sb.pos("echo"), 3);
+  assert.equal(sb.s.log.filter((l) => l.text.includes("rides the whirl")).length, 1);
+});
+test("whirl: riding it is a warp, so it passes no one (Slick, Rambler don't trigger)", () => {
+  const sb = new Sandbox([{ id: "echo", pos: 12 }, { id: "slick", pos: 19 }], wb).dice(3);
+  sb.turn("echo"); // 12 → 15, whirl to 21, "over" Slick at 19
+  assert.equal(sb.pos("echo"), 21);
+  assert.equal(sb.r("echo").tripped, false, "Slick's Oil Spill needs a real pass");
+  const sb2 = new Sandbox([{ id: "rambler", pos: 12 }, { id: "echo", pos: 20 }], wb).dice(3);
+  sb2.turn("rambler");
+  assert.equal(sb2.pos("rambler"), 21);
+  assert.equal(sb2.pos("echo"), 20, "Rambler's Headbutt needs a real pass");
+});
+test("whirl: arriving through a whirl is stopping on that space (Old Bramble trips you)", () => {
+  const sb = new Sandbox([{ id: "echo", pos: 12 }, { id: "bramble", pos: 21 }], wb).dice(3);
+  sb.turn("echo");
+  assert.equal(sb.pos("echo"), 21);
+  assert.equal(sb.r("echo").tripped, true);
+});
+test("Whirlpool Bay: 14 ↔ 18 and 15 ↔ 21; the −2 arrow on 17 drops you into the 15 tube", () => {
+  const at = (start: number, roll: number) => {
+    const sb = new Sandbox([{ id: "echo", pos: start }, "referee"], wb).dice(roll);
+    sb.turn("echo");
+    return sb.pos("echo");
+  };
+  assert.equal(at(12, 2), 18, "14 → 18");
+  assert.equal(at(16, 2), 14, "18 → back to 14");
+  assert.equal(at(12, 3), 21, "15 → 21");
+  assert.equal(at(20, 1), 15, "21 → back to 15");
+  assert.equal(at(16, 1), 21, "17 is −2 → 15, then the tube to 21");
+});
+test("whirl: the tube is a track effect, not a power (Jitters doesn't move)", () => {
+  const sb = new Sandbox([{ id: "echo", pos: 0 }, { id: "jitters", pos: 10 }], wb).dice(3);
+  sb.turn("echo");
+  assert.equal(sb.pos("echo"), 9);
+  assert.equal(sb.pos("jitters"), 10);
+});
+
 // ---------- one test per racer ----------
 test("Brewster: 1 or 2 may become 4", () => {
   const sb = new Sandbox(["brewster", "echo"]).dice(2).answer("roll", "yes");

@@ -24,6 +24,17 @@ export const FEATURES: Record<string, TrackFeature> = {
       c.trip(racer, undefined, `${c.name(racer)} stumbles on a rock`);
     },
   },
+  whirl: {
+    icon: "🌀",
+    label: (v) => `Whirl: a tube to space ${v}. Stop here and you warp there (no passing)`,
+    // A tube between two spaces; each end lists the other. Riding it is a warp: it doesn't pass anyone.
+    // Arriving through a tube doesn't send you straight back.
+    onStop(c, racer, value, ev) {
+      if (ev.src === "whirl") return;
+      const to = Number(value);
+      c.warp(racer, to, undefined, `🌀 ${c.name(racer)} rides the whirl ${to > ev.space ? "forward" : "back"} to space ${to}`, "whirl");
+    },
+  },
   corner: {
     icon: "",
     label: (v) => `Corner ${v}`,

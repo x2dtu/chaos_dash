@@ -251,3 +251,13 @@ label.check { flex-direction: row; align-items: center; gap: 8px; color: var(--t
 .done-race { background: var(--panel2); border-radius: 12px; padding: 4px 14px; }
 .overlay-card { max-width: 640px; }
 @media (max-width: 640px) { .points-table { font-size: 0.78rem; } .points-table th, .points-table td { padding: 4px 3px; } }
+/* whirls: tubes between two spaces */
+.cell.whirl { background: #a9d8f5; }
+.board { position: relative; }
+.tubes { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; overflow: visible; }
+.tube-outer { fill: none; stroke: rgba(20, 70, 110, 0.55); stroke-width: 11; stroke-linecap: round; }
+.tube-inner { fill: none; stroke: rgba(120, 205, 255, 0.85); stroke-width: 5; stroke-linecap: round; stroke-dasharray: 2 9; }
+.tube-end { fill: rgba(120, 205, 255, 0.9); stroke: rgba(20, 70, 110, 0.8); stroke-width: 2; }
+.center { position: relative; z-index: 2; }
+.cell-tokens { position: relative; z-index: 3; }
+.cell-icon, .cell-num, .corner { z-index: 2; }

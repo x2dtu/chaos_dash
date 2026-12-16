@@ -329,6 +329,7 @@ function Race({ g, send, afk, pb, slow }: { g: MatchView; send: (a: Action) => v
   const race = g.race!;
   const track = getTrack(g.settings.trackId);
   const wrapRef = useRef<HTMLElement>(null);
+  const boardRef = useRef<HTMLDivElement>(null);
   const base = useMemo(() => layoutTrack(track), [track]);
   const { mode, cellW, cellH } = boardFit(base, useWidth(wrapRef));
   const portrait = mode === "tall";
@@ -388,22 +389,28 @@ function Race({ g, send, afk, pb, slow }: { g: MatchView; send: (a: Action) => v
   return (
     <div className="race-layout">
       <section className={`board-wrap ${mode}`} ref={wrapRef}>
-        <div className="board" style={{ gridTemplateColumns: `repeat(${layout.w}, ${cellW}px)`, gridTemplateRows: `repeat(${layout.h}, ${cellH}px)` }}>
+        <div
+          className="board"
+          ref={boardRef}
+          style={{ gridTemplateColumns: `repeat(${layout.w}, ${cellW}px)`, gridTemplateRows: `repeat(${layout.h}, ${cellH}px)` }}
+        >
+          <Tubes boardRef={boardRef} track={track} />
           {layout.cells.map((c, i) => {
             const feats = track.spaces[i] ?? {};
             const ids = byCell.get(i) ?? [];
             const label = i === 0 ? "Start" : Object.entries(feats).map(([k, v]) => FEATURES[k]?.label(v)).filter(Boolean).join(", ");
             const icon = Object.entries(feats)
-              .map(([k, v]) => (k === "arrow" ? arrowIcon(layout, i, Number(v)) : FEATURES[k]?.icon))
+              .map(([k, v]) => (k === "arrow" ? arrowIcon(layout, i, Number(v)) : k === "whirl" ? `🌀→${v}` : FEATURES[k]?.icon))
               .filter(Boolean)
               .join("");
-            const cls = ["cell", feats.star ? "star" : "", feats.arrow ? (Number(feats.arrow) > 0 ? "arrow-f" : "arrow-b") : "", feats.trip ? "trip" : "", i === 0 ? "start" : ""].join(" ");
+            const cls = ["cell", feats.star ? "star" : "", feats.arrow ? (Number(feats.arrow) > 0 ? "arrow-f" : "arrow-b") : "", feats.trip ? "trip" : "", feats.whirl !== undefined ? "whirl" : "", i === 0 ? "start" : ""].join(" ");
             const marks = hints.marks[i] ?? [];
             const title = [`Space ${i}${label ? `: ${label}` : ""}`, ...marks.map((m) => `${m.icon} ${m.label}`)].join("\n");
             const tapText = [title, ...ids.map((id) => tokenTitle(g, race, id).split("\n").join(" · "))].join("\n");
             return (
               <div
                 key={i}
+                data-space={i}
                 className={`${cls} ${marks.length ? "marked" : ""} ${info?.i === i ? "selected" : ""}`}
                 style={{ gridColumn: c.x + 1, gridRow: c.y + 1 }}
                 title={title}
@@ -457,6 +464,61 @@ function Race({ g, send, afk, pb, slow }: { g: MatchView; send: (a: Action) => v
       <LogPanel g={g} entries={visible} collapsible={portrait} />
       {g.phase === "results" && caughtUp && <ResultsOverlay g={g} send={send} />}
     </div>
+  );
+}
+
+/** Whirl tubes drawn as curves between their two ends, measured from the rendered cells. */
+function Tubes({ boardRef, track }: { boardRef: React.RefObject<HTMLDivElement | null>; track: ReturnType<typeof getTrack> }) {
+  const [paths, setPaths] = useState<{ key: string; d: string; a: [number, number]; b: [number, number] }[]>([]);
+  useLayoutEffect(() => {
+    const el = boardRef.current;
+    if (!el) return;
+    const compute = () => {
+      const br = el.getBoundingClientRect();
+      const mid = { x: br.width / 2, y: br.height / 2 };
+      const centerOf = (space: number): [number, number] | null => {
+        const c = el.querySelector(`[data-space="${space}"]`);
+        if (!c) return null;
+        const r = c.getBoundingClientRect();
+        return [r.left - br.left + r.width / 2, r.top - br.top + r.height / 2];
+      };
+      const out: typeof paths = [];
+      for (const [sp, f] of Object.entries(track.spaces)) {
+        const a = Number(sp);
+        if (f.whirl === undefined || Number(f.whirl) < a) continue;
+        const b = Number(f.whirl);
+        const pa = centerOf(a);
+        const pb = centerOf(b);
+        if (!pa || !pb) continue;
+        // Bow the tube toward the middle of the board.
+        const m = [(pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2];
+        const dx = mid.x - m[0];
+        const dy = mid.y - m[1];
+        const len = Math.hypot(dx, dy) || 1;
+        // Arc well clear of the row of spaces between the ends (a quadratic curve peaks at half its bulge).
+        const bulge = Math.min(150, Math.hypot(pb[0] - pa[0], pb[1] - pa[1]) * 0.5);
+        const ctrl = [m[0] + (dx / len) * bulge, m[1] + (dy / len) * bulge];
+        out.push({ key: `${a}-${b}`, d: `M ${pa[0]} ${pa[1]} Q ${ctrl[0]} ${ctrl[1]} ${pb[0]} ${pb[1]}`, a: pa, b: pb });
+      }
+      setPaths((prev) => (JSON.stringify(prev) === JSON.stringify(out) ? prev : out));
+    };
+    compute();
+    const ro = new ResizeObserver(compute);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }); // every render: the board can re-layout (or be replaced) without its size changing
+  if (!paths.length) return null;
+  return (
+    <svg className="tubes" aria-hidden="true">
+      {paths.map((p) => (
+        <g key={p.key}>
+          <path d={p.d} className="tube-outer" />
+          <path d={p.d} className="tube-inner" />
+          <circle cx={p.a[0]} cy={p.a[1]} r="6" className="tube-end" />
+          <circle cx={p.b[0]} cy={p.b[1]} r="6" className="tube-end" />
+        </g>
+      ))}
+    </svg>
   );
 }
 

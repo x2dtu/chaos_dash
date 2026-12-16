@@ -13,6 +13,8 @@ const baseSeed = seedArg > 0 ? Number(process.argv[seedArg + 1]) : 1;
 // --smart: seat 0 uses the look-ahead AI for in-race choices (the others use the heuristic). --smart-all: every seat.
 const smartAll = process.argv.includes("--smart-all");
 const smartSeat0 = smartAll || process.argv.includes("--smart");
+const trackArg = process.argv.indexOf("--track");
+const trackId = trackArg > 0 ? process.argv[trackArg + 1] : "fern-gully";
 const playersArg = process.argv.indexOf("--players");
 const fixedPlayers = playersArg > 0 ? Number(process.argv[playersArg + 1]) : 0;
 let seat0Share = 0;
@@ -34,7 +36,7 @@ const t0 = Date.now();
 for (let g = 0; g < games; g++) {
   const n = fixedPlayers || 2 + (g % 5);
   const players = Array.from({ length: n }, (_, i) => ({ name: `AI${i}`, kind: "ai" as const }));
-  const s: MatchState = createMatch(players, { trackId: "fern-gully", races: 2 }, baseSeed * 100003 + g);
+  const s: MatchState = createMatch(players, { trackId, races: 2 }, baseSeed * 100003 + g);
   let steps = 0;
   let lastRace = -1;
   while (s.phase !== "done") {

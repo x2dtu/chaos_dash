@@ -71,7 +71,7 @@ export interface TrackFeature {
   icon: string;
   label: (value: unknown) => string;
   /** Called when a racer stops on a space with this feature (before any racer powers). */
-  onStop?(c: Ctx, racer: RacerId, value: unknown): void;
+  onStop?(c: Ctx, racer: RacerId, value: unknown, ev: Extract<RaceEvent, { t: "stopped" }>): void;
 }
 
 export interface TrackDef {
