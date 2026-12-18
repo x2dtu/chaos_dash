@@ -594,6 +594,18 @@ test("smart AI: rerolls a decent roll to make Lucky Lou step onto a rock", () =>
   assert.equal(c.heuristic, "keep", "the old rule keeps a 4");
   assert.equal(c.option, "reroll:lou:lou", JSON.stringify(c.values));
 });
+test("smart AI: Swirl doesn't pull Boulder onto itself (shoving itself onto a rock) unless Boulder is about to win", () => {
+  const ask = (racers: any[], raceIndex = 0, scores?: number[]) => {
+    const sb = new Sandbox(racers, { trackId: "fern-gully", raceIndex }).setNext("swirl");
+    if (scores) sb.s.scores = scores;
+    runSegment(sb.s, "turn");
+    return smartChoice(sb.s, sb.s.pending!.player, 60)!.option;
+  };
+  assert.notEqual(ask([{ id: "swirl", pos: 6 }, { id: "boulder", pos: 14 }, { id: "echo", pos: 9 }]), "boulder");
+  assert.equal(ask([{ id: "swirl", pos: 6 }, { id: "boulder", pos: 27 }, { id: "echo", pos: 9 }], 1), "boulder", "last resort");
+  // Underdog alone in last, its player leading: pulling it past Echo stops its points.
+  assert.equal(ask([{ id: "swirl", pos: 6 }, { id: "underdog", pos: 2 }, { id: "echo", pos: 3 }, { id: "abra", pos: 7 }], 0, [2, 6, 1, 1]), "underdog");
+});
 test("smart AI: look-ahead never changes the real game", () => {
   const sb = new Sandbox([{ id: "echo", pos: 2 }, { id: "lou", pos: 16 }], fg).dice(4);
   sb.setNext("echo");

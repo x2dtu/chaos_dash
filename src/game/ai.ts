@@ -110,12 +110,27 @@ export function answerPending(v: MatchView): string {
       return to > myPos ? "yes" : "no";
     }
     case "swirl": {
-      // Pull the farthest-ahead opponent back to me.
-      const best = ids
-        .filter((id) => id !== "skip" && !mine(v, id) && onTrack(v, id) && !hasPower(v, id, ["swirl", "mimic"]))
+      const racers = Object.values(v.race?.racers ?? {}).filter((r) => r.status === "track");
+      const opp = ids.filter((id) => id !== "skip" && !mine(v, id) && onTrack(v, id) && !hasPower(v, id, ["swirl", "mimic"]));
+      // Pulling Boulder onto my space shoves me back a space (maybe onto a rock): only when it's about to win.
+      const nearWin = (id: string) => pos(v, id) >= L - 8;
+      const ahead = opp
+        .filter((id) => pos(v, id) > myPos && (!hasPower(v, id, ["boulder"]) || nearWin(id)))
         .map((id) => ({ id, gain: pos(v, id) - myPos }))
         .sort((a, b) => b.gain - a.gain)[0];
-      return best && best.gain >= 2 ? best.id : "skip";
+      if (ahead && ahead.gain >= 2) return ahead.id;
+      // An opponent's Underdog alone in last scores every turn. Pulling it past another racer ends that
+      // (it's no longer last), worth it if it doesn't gain much ground.
+      const minPos = Math.min(...racers.map((r) => r.pos));
+      const dog = opp.find(
+        (id) =>
+          hasPower(v, id, ["underdog"]) &&
+          pos(v, id) === minPos &&
+          racers.filter((r) => r.pos === minPos).length === 1 &&
+          racers.some((r) => r.id !== id && r.id !== self && r.pos < myPos) &&
+          myPos - pos(v, id) <= 4,
+      );
+      return dog ?? "skip";
     }
     case "crasher": {
       const best = ids
