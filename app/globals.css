@@ -91,6 +91,7 @@ code { background: #11131a; padding: 2px 6px; border-radius: 4px; }
 .team .used { opacity: 0.45; text-decoration: line-through; }
 .result ol, .final { padding-left: 22px; margin: 6px 0; }
 .result li, .final li { margin: 4px 0; }
+.result li .token-wrap { margin: 0 6px; vertical-align: middle; }
 .done .final { font-size: 1.2rem; }
 
 /* race */
