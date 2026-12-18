@@ -1,5 +1,5 @@
 import type { RacerDef } from "../defs";
-import { RACERS } from "./registry";
+import { OUTSIDE_RACE, RACERS } from "./registry";
 import { shuffle } from "../rng";
 
 export const mysterybox: RacerDef = {
@@ -7,7 +7,7 @@ export const mysterybox: RacerDef = {
   power: "Surprise Inside",
   text: "Before my race, draw 3 racers from the unused deck and pick one. I have its power for this race.",
   beforeRace(c, self) {
-    const pool = shuffle(c.s, c.unusedDeck().filter((id) => id !== "mysterybox")).slice(0, 3);
+    const pool = shuffle(c.s, c.unusedDeck().filter((id) => id !== "mysterybox" && !OUTSIDE_RACE.has(id))).slice(0, 3);
     if (!pool.length) return;
     c.log(`${c.name(self)} opens the box: ${pool.map((id) => RACERS[id].name).join(", ")}`, "power", {
       power: { holder: self, power: "mysterybox" },

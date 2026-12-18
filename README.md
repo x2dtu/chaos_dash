@@ -93,6 +93,42 @@ Rules the spec left open, decided here (easy to change):
 - **Rematch:** on the final results screen the host can start a new game with the same seats in one click. Players who are still away keep their AI stand-in.
 - **Slow AI (room setting, on by default):** AI players pause longer before acting and moves animate 1.5× slower. Only the host can toggle it, in the lobby or mid-game; everyone sees whether it's on.
 
+### Stage 2 racers
+
+- **Prima:** last place includes ties. Prima picks on a tie. It won't make a swap that just undoes its previous swap (same two racers, same two spaces), so two racers can't trade back and forth forever.
+- **Boing:** any space with racers on it, exactly 1 ahead, counts. No limit on extra turns in a row.
+- **Rocket:** a 6 knocks it out before it moves.
+- **Banana:** can trip any leader other than itself who isn't already tripped.
+- **Digby:** "within 1 space" includes its own space.
+- **Heir:** starting on Corner 1 is a placement, not a move or a stop (no star, no stop powers).
+- **Chaser:** finished racers don't count.
+- **Bestie:** the warp is mandatory when the BFF is within 5 spaces (forward or back).
+- **Hotshot:** negative scores count as 0. "Alone in the lead by 4+" is measured against the next racer on the track.
+- **Zoomer:** only its main move counts, 1 point however many it passes.
+- **Squirt:** "ahead" means 1 to N spaces in front of it, not its own space.
+- **Stand-In:** can copy any power in the race, including Mimic's (it then copies the leader) and a borrower's borrowed power. The copied power's before-race effect runs right away.
+- **Mayhem:** on 1, 4 and 6 the move is still its main move (modifiers apply). On 2, 3 and 5 there's no main move. On 5, only leaders other than Mayhem move back (no effect if Mayhem leads alone).
+- **Reversals (Crabby, Gremlin):** the move goes backwards by the full modified distance. Two reversals cancel out. A backwards move passes no one. Crabby triples only a rolled move, and ties for last count as last.
+- **Gremlin:** only a rolled 3 counts, and only when the 3 would be moved (a cancelled move is unaffected).
+- **Every die (Grumps, Zapper):** main rolls, rerolls, Sir Clash duels, Squirt and Rival rolls all count. Roll-offs between players don't. Zapper's forced 1 comes first, so a stung racer never rolls a 6 for Grumps. Grumps' rerolls aren't "rerolls" for Lucky Lou.
+- **Naysayer:** asked after the roller has used (or declined) its own rerolls, once per turn. A forced reroll counts as a reroll (Lucky Lou moves). The roller may then use any rerolls it has left.
+- **Dawdle:** standing on Corner 2 is fine. Scores only if still on the track when the race ends, including a called-off race.
+- **Innkeeper:** any stop on its space counts, warps included. The payer can't go below 0, so a player with no points trips. Never charges its own player.
+- **Inky:** asked at the start of each of its turns until used. Racers already on its space trip too. The pulled racers don't count as stopping together (no Cupid, Chomper or Sir Clash pairings), but space effects and "stopping on my space" powers still trigger.
+- **Sponge:** draws from undrafted racers, skipping powers that only work before the race (Mystery Box, Echo, Stand-In, Heir, Bestie). Gained powers' before-race effects don't run mid-race. Copiers don't get gained powers. When gained powers conflict, they resolve in the order gained, and every "instead of rolling" option is offered.
+- **Rival:** rolls automatically after every other racer's rolled main move, even if that move was cancelled.
+- **Static:** "ahead" means strictly ahead on the track. Racers it suppresses lose all their powers, borrowed or gained ones included. A Static ahead of another Static still suppresses others.
+- **Waddles:** only being passed trips it. While tripped it rolls (no "instead of rolling" options) and the roll is doubled.
+- **Sore Loser:** needs at least one other racer on the track. A called-off race keeps the points already scored, including a 1st place already taken. Race 2's first player is still the farthest behind.
+- **Mentor:** "to my left" is the next racer in turn order (seat order, each player's racers in their order), skipping knocked-out racers. A finished racer stays its student, so Mentor gets the 3 points if that racer wins.
+- **Comeback Kid:** in every race after its first, it races as an extra racer for whoever controlled it at the end of that race (in Tag Team mode it comes back on its own). Its player picks which of their two racers goes first; the two take their turns one after the other in that player's slot. The AI sends it out in race 1.
+- **Trader:** the two players swap control, so each one's later points (finishing places too) go to the new controller. Turns stay in seat order: the new controller moves the traded racer in their own turn slot.
+- **Rodeo:** the Boar is a piece, not a power, so Static doesn't switch it off. It moves with its rider. If the rider is knocked out, the Boar stays on that space for the next racer to stop there; if the rider finishes, the Boar leaves with it. A Stand-In copying Rodeo gets its own Boar; Shade or Sponge gaining the power gets none.
+- **Bluffer:** it never rolls for its main move: it goes straight to setting the die (in Tag Team mode its partner's "instead of rolling" options are still offered, but no roll). While Static switches its power off, it rolls normally. The set number is kept only in the server's replay data, never in anyone's view or the log, until the player to its right has guessed. Moving the set number is its main move (modifiers apply), but it isn't a roll.
+- **Dicey:** each of the six dice counts as a main-move roll for other powers, one at a time (two 6s give Sidekick two moves; any 1 lets Wiggles cancel the move). Rerolls reroll all six. Gremlin reverses the move if any die is a 3.
+- **Daredevil:** each extra roll counts as a main-move roll for other powers. Gremlin reverses the whole total if any roll was a 3. A 6 can't be beaten, so it stops there.
+- **Shade:** intercepts only the first racer that would finish 1st in a race. That racer is knocked out, scores nothing and triggers no finish powers (Oracle); Shade gains its powers except ones that work outside the race (Comeback Kid). If Shade itself is that first racer, it's knocked out. Once the power is used, 1st place is open to anyone, Shade included.
+
 ## Deploy (Render free tier)
 
 `render.yaml` defines a Blueprint: Render → New → Blueprint → this repo. It sets `HOST=0.0.0.0` (so Render's proxy can reach the container), a single instance (rooms live in memory), and `/healthz`. The free tier sleeps after ~15 minutes idle and rooms are lost on sleep or redeploy. Anyone with the URL can create or join rooms; there are no accounts. Caps: 300 rooms, 5 room creations per connection, 16KB messages.

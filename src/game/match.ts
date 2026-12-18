@@ -131,6 +131,12 @@ function startRace(s: MatchState) {
     s.used[p].push(...s.picks[p]!);
     racers[id] = { id, owner: p, pos: 0, status: "track", tripped: false, mem: {}, ...(partner ? { partner } : {}) };
   }
+  // Comeback Kid: after its first race it races again, as an extra racer for whoever ended that race with it.
+  for (const res of s.results) {
+    const pl = res.places.find((x) => x.racer === "comebackkid" || x.partner === "comebackkid");
+    if (pl && !racers.comebackkid) racers.comebackkid = { id: "comebackkid", owner: pl.owner, pos: 0, status: "track", tripped: false, mem: {}, seq: 1 };
+  }
+  const lineupOf = (p: number) => Object.values(racers).filter((r) => r.owner === p);
   s.race = {
     index,
     order: s.players.map((_, k) => (first + k) % n),
@@ -152,7 +158,7 @@ function startRace(s: MatchState) {
   syslog(
     s,
     "Lineup: " +
-      s.race.order.map((p) => `${racerEmoji(s.picks[p]![0], s.picks[p]![1])} ${racerName(s.picks[p]![0], s.picks[p]![1])} (${s.players[p].name})`).join(", "),
+      s.race.order.flatMap((p) => lineupOf(p).map((r) => `${racerEmoji(r.id, r.partner)} ${racerName(r.id, r.partner)} (${s.players[p].name})`)).join(", "),
   );
   advance(s);
 }
@@ -281,6 +287,17 @@ export function pointsBreakdown(s: MatchState, raceIndex: number): PointsBreakdo
 
 function finishRace(s: MatchState) {
   const race = s.race!;
+  // "When the race ends" powers (no choices allowed here). Runs once, also for a called-off race.
+  if (!race.endHooksDone) {
+    race.endHooksDone = true;
+    const c = new Ctx(s, []);
+    race.current = null;
+    try {
+      for (const [holder, d] of [...c.powers()]) d.atRaceEnd?.(c, holder);
+    } catch (e) {
+      syslog(s, `⚠ Engine error: ${(e as Error)?.message ?? e}`);
+    }
+  }
   const all = Object.values(race.racers);
   const turnRank = (r: RacerState) => race.order.indexOf(r.owner);
   const onTrack = all.filter((r) => r.status === "track").sort((a, b) => b.pos - a.pos || turnRank(a) - turnRank(b));
@@ -304,6 +321,7 @@ function finishRace(s: MatchState) {
       pos: r.pos,
     })),
     winners: race.finishers.slice(0, 1),
+    ...(race.cancelled ? { cancelled: true } : {}),
     farthestBehind: ranking[ranking.length - 1].owner,
   };
   s.results.push(result);

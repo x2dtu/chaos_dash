@@ -49,8 +49,12 @@ export interface RacerState {
   partner?: RacerId;
   /** Power borrowed for this race (Mystery Box, Echo). */
   extra?: string;
+  /** Powers gained mid-race that stack (Sponge). Not lent to copiers. */
+  gained?: string[];
   /** Racer currently copied (Mimic). */
   copyOf?: RacerId | null;
+  /** Position among its player's tokens in turn order (a player with an extra racer has two). */
+  seq?: number;
   /** Per-race memory for powers, keyed by power id. Belongs to the racer holding the power. */
   mem: Record<string, unknown>;
 }
@@ -59,6 +63,8 @@ export interface TurnState {
   racer: RacerId;
   startPos: number;
   face?: number;
+  /** Every die rolled for this main move (six for Dicey, each roll for Daredevil). */
+  faces?: number[];
   mainCancelled?: boolean;
   /** Per-turn flags, keyed by any string (e.g. "reroll:abra"). */
   flags: Record<string, number | boolean | string>;
@@ -72,6 +78,10 @@ export interface RaceState {
   racers: Record<RacerId, RacerState>;
   /** Index into `order` of the player whose normal turn it is (or was). */
   normalIdx: number;
+  /** Which of that player's tokens took the turn (players with an extra racer have two). */
+  normalTok?: number;
+  /** Boars (Rodeo): a piece that gives its rider +2 to the main move. Riderless boars sit on `pos`. */
+  boars?: { holder: RacerId; rider: RacerId | null; pos: number }[];
   /** Racers owed extra turns, taken before normal order resumes. */
   extraTurns: RacerId[];
   current: RacerId | null;
@@ -82,6 +92,10 @@ export interface RaceState {
   finishers: RacerId[];
   knockouts: RacerId[];
   over: boolean;
+  /** The race was called off (Sore Loser): it ends with no further places awarded. */
+  cancelled?: boolean;
+  /** "When the race ends" powers have run. */
+  endHooksDone?: boolean;
   /** Consecutive turns in which no racer changed space or status. */
   stall?: number;
   /** Positions at the start of the current turn (for stall detection). */
@@ -108,6 +122,8 @@ export interface RaceResult {
   places: { racer: RacerId; partner?: RacerId; owner: PlayerIdx; place: number | null; out: boolean; pos: number }[];
   /** Racers that finished 1st. */
   winners: RacerId[];
+  /** The race was called off before 2nd place was taken. */
+  cancelled?: boolean;
   /** Player whose racer finished farthest behind. */
   farthestBehind: PlayerIdx;
 }
@@ -195,7 +211,8 @@ export interface Cause {
 export type RaceEvent =
   | { t: "turnStart"; racer: RacerId }
   | { t: "rerolled"; racer: RacerId; source: string; n: number }
-  | { t: "faceFinal"; racer: RacerId; face: number }
+  /** `die`: which die, when the main move rolls several (Dicey). */
+  | { t: "faceFinal"; racer: RacerId; face: number; die?: number }
   | { t: "moved"; racer: RacerId; from: number; to: number; passed: RacerId[]; kind: MoveKind; by?: Cause }
   /** `src`: the track feature that warped the racer here, if any (e.g. "whirl"). */
   | { t: "stopped"; racer: RacerId; space: number; others: RacerId[]; via: "move" | "warp"; src?: string }
@@ -204,6 +221,8 @@ export type RaceEvent =
   | { t: "tripped"; racer: RacerId }
   | { t: "knockedOut"; racer: RacerId }
   | { t: "finished"; racer: RacerId; place: number }
-  | { t: "turnEnd"; racer: RacerId; startPos: number; endPos: number };
+  | { t: "turnEnd"; racer: RacerId; startPos: number; endPos: number }
+  /** After a racer's main move that was rolled (moved, cancelled or not): `face` is the final die face. */
+  | { t: "mainRolled"; racer: RacerId; face: number };
 
 export type MoveKind = "main" | "power" | "arrow";

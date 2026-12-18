@@ -20,7 +20,7 @@ export type Answerer = (p: Pending) => string | undefined;
 /** Default answers: roll, keep, decline optional powers, otherwise the first option. */
 export function defaultAnswer(p: Pending): string {
   const ids = p.options.map((o) => o.id);
-  if (p.tag === "roll") return "roll";
+  if (p.tag === "roll") return ids.includes("roll") ? "roll" : ids[0];
   if (p.tag === "reroll") return "keep";
   for (const no of ["no", "skip", "keep"]) if (ids.includes(no)) return no;
   return ids[0];
@@ -99,6 +99,7 @@ export class Sandbox {
   setNext(id: RacerId) {
     const owner = this.s.race!.racers[id].owner;
     this.s.race!.normalIdx = (owner - 1 + this.s.players.length) % this.s.players.length;
+    this.s.race!.normalTok = 99;
     this.s.race!.started = true;
     return this;
   }

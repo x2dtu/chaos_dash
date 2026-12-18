@@ -6,6 +6,7 @@ import { smartChoice } from "../src/game/smart";
 import { advance, applyAction, createMatch, pointsBreakdown, resumeSegment, runSegment, viewFor } from "../src/game/match";
 import { ROSTER_IDS } from "../src/game/racers";
 import { Sandbox } from "../src/game/sandbox";
+import { Ctx } from "../src/game/race";
 import { TRACKS } from "../src/game/tracks";
 
 // Racer tests run on a fixed test track, so redesigning the real boards doesn't break them.
@@ -689,9 +690,329 @@ test("race 2: farthest-behind player goes first", () => {
   assert.equal(s.phase, "race");
   assert.equal(s.race!.order[0], 2);
 });
+
+// ---------- Stage 2 racers ----------
+test("Prima: in last, swaps with the leader; otherwise with last place", () => {
+  const sb = new Sandbox([{ id: "prima", pos: 0 }, { id: "echo", pos: 10 }, { id: "abra", pos: 4 }]).dice(2);
+  sb.turn("prima");
+  assert.equal(sb.pos("echo"), 0);
+  assert.equal(sb.pos("prima"), 12);
+  const sb2 = new Sandbox([{ id: "prima", pos: 6 }, { id: "echo", pos: 2 }, { id: "abra", pos: 10 }]).dice(1);
+  sb2.turn("prima");
+  assert.equal(sb2.pos("echo"), 6);
+  assert.equal(sb2.pos("prima"), 3);
+  // Never just undoes its own last swap (two racers trading two spaces forever).
+  const sb3 = new Sandbox([{ id: "prima", pos: 8 }, { id: "echo", pos: 19 }]);
+  sb3.turn("prima"); // last → swaps to 19 (rock), echo to 8 (rock); Prima tripped
+  assert.equal(sb3.pos("prima"), 19);
+  sb3.dice(2).turn("echo").turn("prima");
+  assert.equal(sb3.pos("echo"), 8, "doesn't swap straight back");
+  assert.equal(sb3.pos("prima"), 21 - 3, "rolls instead (19 + 2 = 21, arrow −3)");
+});
+test("Boing: ending 1 behind a racer → another turn", () => {
+  const sb = new Sandbox([{ id: "boing", pos: 0 }, { id: "echo", pos: 4 }]).dice(3);
+  sb.turn("boing");
+  assert.deepEqual(sb.s.race!.extraTurns, ["boing"]);
+  const sb2 = new Sandbox([{ id: "boing", pos: 0 }, { id: "echo", pos: 4 }]).dice(2);
+  sb2.turn("boing");
+  assert.deepEqual(sb2.s.race!.extraTurns, []);
+});
+test("Rocket: +3; a 6 blows it up before moving", () => {
+  const sb = new Sandbox([{ id: "rocket", pos: 10 }, "echo"]).dice(2);
+  sb.turn("rocket");
+  assert.equal(sb.pos("rocket"), 15);
+  const sb2 = new Sandbox([{ id: "rocket", pos: 10 }, "echo"]).dice(6);
+  sb2.turn("rocket");
+  assert.equal(sb2.r("rocket").status, "out");
+  assert.equal(sb2.pos("rocket"), 10);
+});
+test("Banana: may trip the leader at the start of its turn", () => {
+  const sb = new Sandbox([{ id: "banana", pos: 0 }, { id: "echo", pos: 9 }]).answer("echo").dice(2);
+  sb.turn("banana");
+  assert.equal(sb.r("echo").tripped, true);
+  assert.equal(sb.pos("banana"), 2, "still makes its main move");
+});
+test("Digby: move 6 instead of rolling only with nobody within 1 space", () => {
+  const sb = new Sandbox([{ id: "digby", pos: 0 }, { id: "echo", pos: 4 }]).answer("alt:digby:6");
+  sb.turn("digby");
+  assert.equal(sb.pos("digby"), 6);
+  const sb2 = new Sandbox([{ id: "digby", pos: 3 }, { id: "echo", pos: 4 }]).dice(1);
+  sb2.turn("digby");
+  assert.equal(sb2.asked[0].options.length, 1, "no tunnel option next to a racer");
+});
+test("Heir: starts the race on Corner 1 (placement, not a stop)", () => {
+  const sb = new Sandbox(["heir", "echo"]).setup();
+  assert.equal(sb.pos("heir"), 11);
+  assert.equal(sb.pos("echo"), 0);
+});
+test("Chaser: +1 per on-track racer ahead", () => {
+  const sb = new Sandbox([{ id: "chaser", pos: 0 }, { id: "echo", pos: 6 }, { id: "abra", pos: 9 }]).dice(1);
+  sb.turn("chaser");
+  assert.equal(sb.pos("chaser"), 3);
+});
+test("Bestie: picks a BFF; starting within 5 of them warps there", () => {
+  const sb = new Sandbox([{ id: "bestie", pos: 4 }, { id: "echo", pos: 9 }]).setup().dice(1);
+  assert.equal(sb.r("bestie").mem.bestie, "echo");
+  sb.turn("bestie");
+  assert.equal(sb.pos("bestie"), 10);
+  const sb2 = new Sandbox([{ id: "bestie", pos: 2 }, { id: "echo", pos: 9 }]).setup().dice(1);
+  sb2.turn("bestie");
+  assert.equal(sb2.pos("bestie"), 3, "7 away: no warp");
+});
+test("Hotshot: +1 per point; 4+ alone in the lead at turn start → knocked out", () => {
+  const sb = new Sandbox([{ id: "hotshot", pos: 9 }, { id: "echo", pos: 8 }]).dice(2);
+  sb.s.scores[0] = 3;
+  sb.turn("hotshot");
+  assert.equal(sb.pos("hotshot"), 14);
+  const sb2 = new Sandbox([{ id: "hotshot", pos: 10 }, { id: "echo", pos: 6 }]).dice(2);
+  sb2.turn("hotshot");
+  assert.equal(sb2.r("hotshot").status, "out");
+});
+test("Zoomer: 1 point when its main move passes anyone (once)", () => {
+  const sb = new Sandbox([{ id: "zoomer", pos: 0 }, { id: "echo", pos: 2 }, { id: "abra", pos: 1 }]).dice(3);
+  sb.turn("zoomer");
+  assert.equal(sb.score("zoomer"), 1);
+});
+test("Pounce: may warp just behind the next racer ahead, then rolls", () => {
+  const sb = new Sandbox([{ id: "pounce", pos: 0 }, { id: "echo", pos: 10 }]).answer("yes").dice(1);
+  sb.turn("pounce");
+  assert.equal(sb.pos("pounce"), 10);
+});
+test("Squirt: end of turn, roll; trips everyone within that many spaces ahead", () => {
+  const sb = new Sandbox([{ id: "squirt", pos: 0 }, { id: "echo", pos: 4 }, { id: "abra", pos: 9 }]).dice(2, 3);
+  sb.turn("squirt");
+  assert.equal(sb.r("echo").tripped, true);
+  assert.equal(sb.r("abra").tripped, false);
+});
+test("Stand-In: copies a racer's power in this race", () => {
+  const sb = new Sandbox(["standin", "stilts"]).setup();
+  assert.equal(sb.r("standin").extra, "stilts");
+  sb.answer("alt:stilts:5").turn("standin");
+  assert.equal(sb.pos("standin"), 7);
+});
+test("Mayhem: each face does its own thing", () => {
+  const one = new Sandbox([{ id: "mayhem", pos: 0 }, "echo"]).dice(1).turn("mayhem");
+  assert.equal(one.pos("mayhem"), 7, "1: move 7");
+  const two = new Sandbox([{ id: "mayhem", pos: 6 }, { id: "echo", pos: 0 }, { id: "abra", pos: 0 }]).dice(2).turn("mayhem");
+  assert.deepEqual([two.pos("mayhem"), two.pos("echo"), two.pos("abra")], [6, 6, 6], "2: last place warps over together");
+  const three = new Sandbox([{ id: "mayhem", pos: 0 }, { id: "echo", pos: 9 }, { id: "abra", pos: 9 }]).dice(3).answer("roll", "9").turn("mayhem");
+  assert.equal(three.pos("mayhem"), 9);
+  assert.ok(three.r("echo").tripped && three.r("abra").tripped, "3: everyone there trips");
+  const four = new Sandbox([{ id: "mayhem", pos: 0 }, "echo"]).dice(4).turn("mayhem");
+  assert.equal(four.pos("mayhem"), 4);
+  assert.deepEqual(four.s.race!.extraTurns, ["mayhem"], "4: another turn");
+  const five = new Sandbox([{ id: "mayhem", pos: 0 }, { id: "echo", pos: 12 }]).dice(5).turn("mayhem");
+  assert.equal(five.pos("echo"), 7, "5: the leader moves back 5");
+  assert.equal(five.pos("mayhem"), 0);
+  const six = new Sandbox([{ id: "mayhem", pos: 0 }, { id: "echo", pos: 2 }]).dice(6).turn("mayhem");
+  assert.equal(six.pos("mayhem"), 6);
+  assert.equal(six.r("echo").tripped, true, "6: passed racers trip");
+});
+
+test("Howler: a 1 or 2 turns it into the Big Bad before moving; it knocks out racers it passes", () => {
+  const sb = new Sandbox([{ id: "howler", pos: 0 }, { id: "echo", pos: 1 }, { id: "abra", pos: 7 }]).dice(2);
+  sb.turn("howler");
+  assert.equal(sb.r("echo").status, "out");
+  sb.dice(6).turn("howler");
+  assert.equal(sb.r("abra").status, "out", "stays the Big Bad");
+  const sb2 = new Sandbox([{ id: "howler", pos: 0 }, { id: "echo", pos: 1 }]).dice(3).turn("howler");
+  assert.equal(sb2.r("echo").status, "track");
+});
+test("Crabby: tripled in last, backwards otherwise; Gremlin's reversal cancels it out", () => {
+  assert.equal(new Sandbox([{ id: "crabby", pos: 0 }, { id: "echo", pos: 3 }]).dice(2).turn("crabby").pos("crabby"), 6);
+  assert.equal(new Sandbox([{ id: "crabby", pos: 10 }, { id: "echo", pos: 3 }]).dice(3).turn("crabby").pos("crabby"), 7);
+  assert.equal(new Sandbox([{ id: "crabby", pos: 10 }, { id: "gremlin", pos: 0 }]).dice(3).turn("crabby").pos("crabby"), 13, "two reversals: forward");
+});
+test("Naysayer: forces a racer ahead to reroll once per turn", () => {
+  const sb = new Sandbox([{ id: "naysayer", pos: 0 }, { id: "echo", pos: 6 }]).dice(5, 1).answer("roll", "yes");
+  sb.turn("echo");
+  assert.equal(sb.pos("echo"), 7);
+  assert.equal(sb.asked.filter((p) => p.tag === "naysayer").length, 1);
+  const sb2 = new Sandbox([{ id: "naysayer", pos: 6 }, { id: "echo", pos: 0 }]).dice(5).turn("echo");
+  assert.equal(sb2.asked.filter((p) => p.tag === "naysayer").length, 0, "only racers ahead of it");
+});
+test("Dawdle: −1; 3 points at race end if not past Corner 2", () => {
+  const sb = new Sandbox([{ id: "dawdle", pos: 0 }, "echo"]).dice(3).turn("dawdle");
+  assert.equal(sb.pos("dawdle"), 2);
+  sb.s.race!.over = true;
+  advance(sb.s);
+  assert.equal(sb.s.results[0].points[0].powers[0]?.n, 3);
+  const sb2 = new Sandbox([{ id: "dawdle", pos: 16 }, "echo"]);
+  sb2.s.race!.over = true;
+  advance(sb2.s);
+  assert.equal(sb2.s.scores[0], 0);
+});
+test("Innkeeper: stopping on its space pays 1 point, or trips with none", () => {
+  const sb = new Sandbox([{ id: "innkeeper", pos: 4 }, { id: "echo", pos: 0 }]).dice(4);
+  sb.s.scores[1] = 2;
+  sb.turn("echo");
+  assert.deepEqual(sb.s.scores, [1, 1]);
+  const sb2 = new Sandbox([{ id: "innkeeper", pos: 4 }, { id: "echo", pos: 0 }]).dice(4).turn("echo");
+  assert.deepEqual(sb2.s.scores, [0, 0]);
+  assert.equal(sb2.r("echo").tripped, true);
+});
+test("Inky: once per race, pulls everyone to its space and trips them (not stopping together)", () => {
+  const sb = new Sandbox([{ id: "inky", pos: 2 }, { id: "echo", pos: 10 }, { id: "cupid", pos: 20 }]).answer("yes").dice(1);
+  sb.turn("inky");
+  assert.deepEqual([sb.pos("echo"), sb.pos("cupid")], [2, 2]);
+  assert.ok(sb.r("echo").tripped && sb.r("cupid").tripped);
+  assert.equal(sb.pos("inky"), 3);
+  sb.dice(1).turn("inky");
+  assert.equal(sb.asked.filter((p) => p.tag === "inky").length, 1, "once per race");
+});
+test("Gremlin: another racer's 3 moves it backwards the full amount", () => {
+  assert.equal(new Sandbox([{ id: "gremlin", pos: 0 }, { id: "echo", pos: 10 }]).dice(3).turn("echo").pos("echo"), 7);
+  assert.equal(new Sandbox([{ id: "gremlin", pos: 0 }, { id: "zeppo", pos: 10 }]).dice(3).turn("zeppo").pos("zeppo"), 4, "3 + Zeppo's 3 = 6 back");
+  assert.equal(new Sandbox([{ id: "gremlin", pos: 10 }, "echo"]).dice(3).turn("gremlin").pos("gremlin"), 13, "not its own");
+});
+test("Sponge: a 1 or 2 soaks up a random unused power, and they stack", () => {
+  const sb = new Sandbox([{ id: "sponge", pos: 0 }, { id: "echo", pos: 20 }]).dice(1);
+  sb.turn("sponge");
+  assert.equal(sb.r("sponge").gained?.length, 1);
+  sb.setNext("sponge").policy = (p) => (p.tag === "roll" ? "roll" : undefined);
+  sb.dice(2).turn("sponge");
+  assert.equal(new Set(sb.r("sponge").gained).size, 2);
+  const lent = new Sandbox([{ id: "sponge", pos: 0 }, "echo"]);
+  lent.r("sponge").gained = ["zeppo"];
+  assert.deepEqual(new Ctx(lent.s, []).lentPowers("sponge"), ["sponge"], "copiers don't get added powers");
+});
+test("Rival: rolls after another racer's main move; a match moves it that much", () => {
+  const sb = new Sandbox([{ id: "rival", pos: 0 }, { id: "echo", pos: 0 }]).dice(4, 4).turn("echo");
+  assert.deepEqual([sb.pos("echo"), sb.pos("rival")], [4, 4]);
+  const sb2 = new Sandbox([{ id: "rival", pos: 0 }, { id: "echo", pos: 0 }]).dice(4, 2).turn("echo");
+  assert.equal(sb2.pos("rival"), 0);
+});
+test("Static: racers ahead have no powers and −1; passing it switches the power off at once", () => {
+  assert.equal(new Sandbox([{ id: "static", pos: 0 }, { id: "zeppo", pos: 9 }]).dice(2).turn("zeppo").pos("zeppo"), 10, "no Tailwind, −1");
+  const sb = new Sandbox([{ id: "zeppo", pos: 0 }, { id: "static", pos: 3 }]).dice(4).turn("zeppo");
+  assert.equal(sb.pos("zeppo"), 7, "behind: +3, no −1");
+  assert.deepEqual(new Ctx(sb.s, []).powersOf("zeppo"), [], "ahead now: no powers");
+});
+test("Grumps: every 6 is rerolled and Grumps moves 1", () => {
+  const sb = new Sandbox([{ id: "grumps", pos: 0 }, { id: "echo", pos: 10 }]).dice(6, 6, 2).turn("echo");
+  assert.equal(sb.pos("echo"), 12);
+  assert.equal(sb.pos("grumps"), 2);
+});
+test("Waddles: trips when passed; tripped, it rolls doubled instead of skipping", () => {
+  const sb = new Sandbox([{ id: "waddles", pos: 2 }, { id: "echo", pos: 0 }]).dice(3).turn("echo");
+  assert.equal(sb.r("waddles").tripped, true);
+  sb.dice(2).turn("waddles");
+  assert.equal(sb.pos("waddles"), 6);
+  assert.equal(sb.r("waddles").tripped, false);
+});
+test("Sore Loser: everyone 5+ ahead at its turn start → race called off, +3", () => {
+  const sb = new Sandbox([{ id: "soreloser", pos: 0 }, { id: "echo", pos: 5 }, { id: "abra", pos: 7 }]).turn("soreloser");
+  assert.equal(sb.over, true);
+  assert.equal(sb.score("soreloser"), 3);
+  advance(sb.s);
+  assert.equal(sb.s.results[0].cancelled, true);
+  assert.deepEqual(sb.s.results[0].winners, []);
+  const sb2 = new Sandbox([{ id: "soreloser", pos: 0 }, { id: "echo", pos: 5 }, { id: "abra", pos: 4 }]).dice(1).turn("soreloser");
+  assert.equal(sb2.over, false);
+});
+test("Mentor: the next player's racer gets +2; its win gives Mentor 3 points", () => {
+  assert.equal(new Sandbox([{ id: "mentor", pos: 0 }, { id: "echo", pos: 0 }]).dice(1).turn("echo").pos("echo"), 3);
+  const sb = new Sandbox([{ id: "mentor", pos: 0 }, { id: "echo", pos: 27 }, "abra"]).dice(1).turn("echo");
+  assert.equal(sb.r("echo").place, 1);
+  assert.equal(sb.score("mentor"), 3);
+  assert.equal(new Sandbox([{ id: "mentor", pos: 0 }, "echo", { id: "abra", pos: 0 }]).dice(1).turn("abra").pos("abra"), 1, "only the racer to its left");
+});
+test("Zapper: racers within 1 space roll a 1 on every roll", () => {
+  assert.equal(new Sandbox([{ id: "zapper", pos: 0 }, { id: "echo", pos: 1 }]).dice(5).turn("echo").pos("echo"), 2);
+  assert.equal(new Sandbox([{ id: "zapper", pos: 0 }, { id: "echo", pos: 2 }]).dice(5).turn("echo").pos("echo"), 7);
+});
+
+test("Shade: the first racer to finish 1st is knocked out instead (once); Shade takes its power", () => {
+  const sb = new Sandbox([{ id: "shade", pos: 0 }, { id: "stilts", pos: 26 }, { id: "abra", pos: 29 }]).answer("alt:stilts:5").turn("stilts");
+  assert.equal(sb.r("stilts").status, "out");
+  assert.equal(sb.s.race!.finishers.length, 0);
+  assert.deepEqual(sb.r("shade").gained, ["stilts"]);
+  assert.equal(sb.score("stilts"), 0);
+  sb.dice(1).turn("abra");
+  assert.equal(sb.r("abra").place, 1, "only once per race");
+  const self = new Sandbox([{ id: "shade", pos: 29 }, "echo"]).dice(1).turn("shade");
+  assert.equal(self.r("shade").status, "out", "Shade finishing 1st while its power is active is knocked out");
+  const after = new Sandbox([{ id: "shade", pos: 26 }, { id: "stilts", pos: 26 }, "echo"]).answer("alt:stilts:5").turn("stilts");
+  after.dice(5).turn("shade");
+  assert.equal(after.r("shade").place, 1, "power used: Shade can win 1st");
+});
+test("Rodeo: starts on the Boar (+2); a racer stopping on its space takes it", () => {
+  const sb = new Sandbox([{ id: "rodeo", pos: 3 }, { id: "echo", pos: 0 }]).setup();
+  sb.dice(3).turn("echo");
+  assert.equal(sb.s.race!.boars![0].rider, "echo");
+  sb.dice(1).turn("echo");
+  assert.equal(sb.pos("echo"), 6, "3 + 1 + Boar 2");
+  sb.dice(1).turn("rodeo");
+  assert.equal(sb.pos("rodeo"), 4, "no Boar any more");
+});
+test("Bluffer: secretly sets the die; a right guess from the player to its right stops it", () => {
+  const sb = new Sandbox([{ id: "bluffer", pos: 0 }, { id: "echo", pos: 0 }, { id: "abra", pos: 0 }]).answer("4", "2").turn("bluffer");
+  assert.equal(sb.pos("bluffer"), 4);
+  assert.equal(sb.asked.find((p) => p.tag === "bluffGuess")!.player, 2, "the player to its right guesses");
+  const caught = new Sandbox([{ id: "bluffer", pos: 0 }, "echo"]).answer("4", "4").turn("bluffer");
+  assert.equal(caught.pos("bluffer"), 0);
+  assert.ok(!sb.asked.some((p) => p.options.some((o) => o.id === "roll")), "Bluffer is never offered a roll");
+  const duo = new Sandbox([{ id: "bluffer", partner: "stilts", pos: 0 }, "echo"]).answer("alt:stilts:5").turn("bluffer");
+  assert.deepEqual(duo.asked[0].options.map((o) => o.id), ["alt:bluffer:set", "alt:stilts:5"], "Tag Team: other alternatives, but still no roll");
+  // The set number never reaches the guesser before the guess.
+  const s = new Sandbox([{ id: "bluffer", pos: 0 }, "echo"]).setNext("bluffer").s;
+  runSegment(s, "turn");
+  assert.equal(s.pending?.tag, "bluffer", "no roll prompt: straight to setting the die");
+  resumeSegment(s, "5");
+  assert.equal(s.pending?.tag, "bluffGuess");
+  const view = viewFor(s, 1);
+  assert.ok(!("seg" in view));
+  assert.ok(view.log.every((l) => !/\b5\b/.test(l.text)), "no log line shows the number");
+  assert.ok(!JSON.stringify(view.race).includes("5\""), "nothing in race state either");
+});
+test("Dicey: six dice, moves by a number rolled twice; each die counts for other powers", () => {
+  assert.equal(new Sandbox([{ id: "dicey", pos: 0 }, "echo"]).dice(1, 2, 3, 6, 6, 4).turn("dicey").pos("dicey"), 6);
+  assert.equal(new Sandbox([{ id: "dicey", pos: 0 }, "echo"]).dice(1, 2, 3, 4, 5, 6).turn("dicey").pos("dicey"), 0, "no pair, no move");
+  const side = new Sandbox([{ id: "dicey", pos: 0 }, { id: "sidekick", pos: 0 }]).dice(6, 6, 1, 2, 4, 4).answer("roll", "4").turn("dicey");
+  assert.equal(side.pos("sidekick"), 4, "two 6s: Sidekick moves 2 twice");
+  assert.equal(side.pos("dicey"), 4);
+  assert.equal(new Sandbox([{ id: "dicey", pos: 10 }, { id: "gremlin", pos: 0 }]).dice(1, 3, 5, 5, 6, 4).turn("dicey").pos("dicey"), 7, "any 3: Gremlin sends it back 5 (to 5, then the +2 arrow)");
+});
+test("Daredevil: keep rolling higher and add; a roll that isn't higher wipes out the move", () => {
+  assert.equal(new Sandbox([{ id: "daredevil", pos: 0 }, "echo"]).dice(2, 4).answer("roll", "yes", "no").turn("daredevil").pos("daredevil"), 6);
+  assert.equal(new Sandbox([{ id: "daredevil", pos: 0 }, "echo"]).dice(4, 3).answer("roll", "yes").turn("daredevil").pos("daredevil"), 0);
+  assert.equal(new Sandbox([{ id: "daredevil", pos: 10 }, { id: "gremlin", pos: 0 }]).dice(1, 3).answer("roll", "yes", "no").turn("daredevil").pos("daredevil"), 6, "a 3 among the rolls: the whole 4 goes back");
+});
+test("Trader: ends its turn within 1 space → may swap which players control the two racers", () => {
+  const sb = new Sandbox([{ id: "trader", pos: 0 }, { id: "echo", pos: 3 }]).dice(2).answer("roll", "echo").turn("trader");
+  assert.equal(sb.r("trader").owner, 1);
+  assert.equal(sb.r("echo").owner, 0);
+  sb.dice(1).turn();
+  assert.equal(sb.s.race!.current, "trader", "player 2 now moves Trader on their turn");
+});
+test("several tokens per player: each takes its turn in the player's order, then the next player", () => {
+  const sb = new Sandbox(["echo", "abra", "hopper"]);
+  sb.r("abra").owner = 0;
+  sb.r("abra").seq = 1;
+  sb.r("hopper").owner = 1;
+  const seen: string[] = [];
+  for (let k = 0; k < 4; k++) seen.push(sb.dice(1).turn().s.race!.current!);
+  assert.deepEqual(seen, ["echo", "abra", "hopper", "echo"]);
+});
+test("Comeback Kid: after its first race it races again as an extra racer; its player sets the order", () => {
+  const players = ["A", "B"].map((name) => ({ name, kind: "human" as const }));
+  const s = createMatch(players, { trackId: "fern-gully", races: 2 }, 5);
+  s.results.push({ index: 0, places: [{ racer: "comebackkid", owner: 0, place: 1, out: false, pos: 30 }], points: [], winners: ["comebackkid"], farthestBehind: 1 });
+  s.draft.hands = [["comebackkid", "echo"], ["abra", "hopper"]];
+  s.used = [["comebackkid"], ["abra"]];
+  s.phase = "results";
+  s.ready = [true, false];
+  applyAction(s, 1, { type: "ready" });
+  assert.equal(s.race!.racers.comebackkid?.owner, 0);
+  assert.equal(s.pending?.tag, "tokenOrder");
+  applyAction(s, 0, { type: "answer", option: "comebackkid" });
+  assert.equal(s.race!.racers.comebackkid.seq, 0);
+  assert.equal(s.race!.racers.echo.seq, 1);
+});
+
 test("every racer is registered with a unique id", () => {
-  assert.equal(ROSTER_IDS.length, 36);
-  assert.equal(new Set(ROSTER_IDS).size, 36);
+  assert.equal(ROSTER_IDS.length, 72);
+  assert.equal(new Set(ROSTER_IDS).size, 72);
 });
 
 let failed = 0;

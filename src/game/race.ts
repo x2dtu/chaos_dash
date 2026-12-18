@@ -24,6 +24,9 @@ export const MAX_TURNS_PER_RACE = 250;
 
 const ordinal = (n: number) => (n === 1 ? "1st" : n === 2 ? "2nd" : n === 3 ? "3rd" : `${n}th`);
 
+/** Racers whose power is to borrow another one for the race; a copier gets what they borrowed. */
+export const BORROWERS = new Set(["mysterybox", "echo", "standin"]);
+
 export class Ctx {
   askIdx = 0;
   queue: RaceEvent[] = [];
@@ -69,19 +72,29 @@ export class Ctx {
     return !!id && this.race.racers[id]?.status === "track";
   }
   racerOf(player: number): RacerId | null {
-    for (const r of Object.values(this.race.racers)) if (r.owner === player) return r.id;
-    return null;
+    return this.tokensOf(player)[0] ?? null;
   }
-  /** On-track racers in trigger order: the current player's racer, then the others clockwise. */
-  order(): RacerId[] {
+  /** A player's tokens (any status) in their turn order. Usually one; an extra racer (Comeback Kid) makes two. */
+  tokensOf(player: number): RacerId[] {
+    return Object.values(this.race.racers)
+      .filter((r) => r.owner === player)
+      .sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0))
+      .map((r) => r.id);
+  }
+  /** Every token (any status) in seat order from the given player, each player's tokens in their order. */
+  slots(fromPlayer?: number): RacerId[] {
     const n = this.s.players.length;
-    const start = this.race.current ? this.r(this.race.current).owner : this.race.order[0];
+    const start = fromPlayer ?? this.race.order[0];
     const out: RacerId[] = [];
-    for (let k = 0; k < n; k++) {
-      const id = this.racerOf((start + k) % n);
-      if (id && this.onTrack(id)) out.push(id);
-    }
+    for (let k = 0; k < n; k++) out.push(...this.tokensOf((start + k) % n));
     return out;
+  }
+  /** On-track racers in trigger order: the current racer, then the others clockwise (seat order). */
+  order(): RacerId[] {
+    const cur = this.race.current && this.race.racers[this.race.current] ? this.race.current : null;
+    const all = this.slots(cur ? this.r(cur).owner : undefined);
+    const i = cur ? all.indexOf(cur) : 0;
+    return [...all.slice(i), ...all.slice(0, i)].filter((id) => this.onTrack(id));
   }
   /** On-track racers on `space`, excluding `except`. */
   at(space: number, except?: RacerId): RacerId[] {
@@ -122,10 +135,32 @@ export class Ctx {
     const out = [rs.id];
     if (rs.partner) out.push(rs.partner);
     if (rs.extra && !out.includes(rs.extra)) out.push(rs.extra);
+    for (const g of rs.gained ?? []) if (!out.includes(g)) out.push(g);
     return out;
+  }
+  /**
+   * Racers holding Static's power (its own, borrowed, gained, or a Mimic copying it). Uses raw powers, not
+   * powersOf, so it can't recurse: a Static that is itself ahead of another Static still suppresses.
+   */
+  suppressors(): RacerId[] {
+    return Object.values(this.race.racers)
+      .filter((r) => r.status === "track")
+      .filter((r) => {
+        const own = this.ownPowers(r.id);
+        if (own.includes("static")) return true;
+        return own.includes("mimic") && !!r.copyOf && this.validMimicTarget(r.id, r.copyOf) && this.lentPowers(r.copyOf).includes("static");
+      })
+      .map((r) => r.id);
+  }
+  /** True if a Static behind this racer takes its powers away. */
+  suppressed(id: RacerId): boolean {
+    const rs = this.race.racers[id];
+    if (!rs || rs.status !== "track") return false;
+    return this.suppressors().some((h) => h !== id && this.r(h).pos < rs.pos);
   }
   /** Power ids a racer currently has: its own (see ownPowers) plus Mimic's live copy. */
   powersOf(id: RacerId): string[] {
+    if (this.suppressed(id)) return [];
     const out = this.ownPowers(id);
     const rs = this.r(id);
     if (out.includes("mimic") && rs.copyOf && this.validMimicTarget(id, rs.copyOf)) {
@@ -145,7 +180,7 @@ export class Ctx {
     const out: string[] = [];
     for (const m of [rs.id, rs.partner]) {
       if (!m) continue;
-      const p = (m === "mysterybox" || m === "echo") && rs.extra ? rs.extra : m;
+      const p = BORROWERS.has(m) && rs.extra ? rs.extra : m;
       if (p !== "mimic" && !out.includes(p)) out.push(p);
     }
     return out;
@@ -242,6 +277,7 @@ export class Ctx {
       const ev = this.queue.shift()!;
       this.refreshMimics();
       if (ev.t === "stopped" && this.onTrack(ev.racer) && this.r(ev.racer).pos === ev.space) {
+        if (this.race.boars?.length) this.takeBoars(ev.racer, ev.space);
         const feats = this.track.spaces[ev.space] ?? {};
         for (const [k, v] of Object.entries(feats)) {
           const f = FEATURES[k];
@@ -302,8 +338,20 @@ export class Ctx {
   }
 
   // ---------- effects ----------
-  d6(): number {
-    return rollD6(this.s);
+  /** Roll a die for `roller` (null: no racer, e.g. a roll-off). Every roll goes through forceDie/afterDie hooks. */
+  d6(roller: RacerId | null = null): number {
+    let face = rollD6(this.s);
+    for (const [holder, d] of [...this.powers()]) {
+      const f = d.forceDie?.(this, holder, roller);
+      if (f !== null && f !== undefined && f !== face) {
+        this.log(`${this.poss(holder)} ${d.power}: ${roller ? `${this.poss(roller)} ${face}` : `the ${face}`} becomes a ${f}`, "power");
+        this.used({ holder, power: d.id }, `force ${roller} ${f}`);
+        face = f;
+        break;
+      }
+    }
+    for (const [holder, d] of [...this.powers()]) if (d.afterDie) face = d.afterDie(this, holder, roller, face);
+    return face;
   }
   causeText(cause?: Cause) {
     return cause ? `${this.poss(cause.holder)} ${RACERS[cause.power].power}: ` : "";
@@ -404,6 +452,26 @@ export class Ctx {
     return true;
   }
 
+  /**
+   * Warp several racers to one space at the same time: all arrive before any stop is resolved.
+   * `apart`: they don't count as stopping together (stops report no other racers).
+   */
+  groupWarp(ids: RacerId[], space: number, cause?: Cause, opts: { apart?: boolean; text?: string } = {}): RacerId[] {
+    const to = Math.min(Math.max(0, space), this.track.length - 1);
+    const moving = ids.filter((id) => this.onTrack(id) && this.r(id).pos !== to);
+    if (!moving.length) return [];
+    const from: Record<RacerId, number> = {};
+    for (const id of moving) {
+      from[id] = this.r(id).pos;
+      this.r(id).pos = to;
+    }
+    this.log(opts.text ?? `${this.causeText(cause)}${moving.map((id) => this.name(id)).join(", ")} warp${moving.length === 1 ? "s" : ""} to space ${to}`, "power");
+    for (const id of moving) this.emit({ t: "warped", racer: id, from: from[id], to, by: cause });
+    this.used(cause, `gwarp ${moving.join(",")} ${to}`);
+    for (const id of moving) this.emit({ t: "stopped", racer: id, space: to, others: opts.apart ? [] : this.at(to, id), via: "warp" });
+    return moving;
+  }
+
   /** Swap two racers' spaces (both warp). */
   swap(a: RacerId, b: RacerId, cause?: Cause): boolean {
     if (!this.onTrack(a) || !this.onTrack(b)) return false;
@@ -438,6 +506,7 @@ export class Ctx {
     rs.status = "out";
     rs.tripped = false;
     this.race.knockouts.push(id);
+    this.dropBoars(id, false);
     this.log(text ?? `${this.causeText(cause)}${this.name(id)} is knocked out of the race!`, "power");
     this.emit({ t: "knockedOut", racer: id });
     this.used(cause, `ko ${id}`);
@@ -465,6 +534,10 @@ export class Ctx {
     const race = this.race;
     const rs = this.r(id);
     if (rs.status !== "track") return;
+    if (!race.finishers.length) {
+      for (const [holder, d] of [...this.powers()]) if (d.interceptFinish?.(this, holder, id)) return;
+    }
+    this.dropBoars(id, true);
     rs.status = "finished";
     rs.tripped = false;
     const place = race.finishers.length + 1;
@@ -476,6 +549,58 @@ export class Ctx {
     this.emit({ t: "finished", racer: id, place });
     for (const [holder, d] of [...this.powers()]) d.afterFinish?.(this, holder, id, place);
     if (place >= 2) throw new RaceOver();
+  }
+
+  // ---------- boars (Rodeo) ----------
+  boarPos(b: NonNullable<RaceState["boars"]>[number]): number {
+    return b.rider && this.onTrack(b.rider) ? this.r(b.rider).pos : b.pos;
+  }
+  /** A rider leaves the track: knocked out, its boar stays on that space; finished, the boar leaves with it. */
+  dropBoars(id: RacerId, finished: boolean) {
+    const boars = this.race.boars;
+    if (!boars) return;
+    for (const b of boars) if (b.rider === id) {
+      b.pos = this.r(id).pos;
+      b.rider = null;
+    }
+    if (finished) this.race.boars = boars.filter((b) => !(b.rider === null && b.pos >= this.track.length));
+  }
+  /** A racer stopping on a boar's space takes it. */
+  takeBoars(racer: RacerId, space: number) {
+    for (const b of this.race.boars ?? []) {
+      if (b.rider === racer || this.boarPos(b) !== space) continue;
+      const prev = b.rider;
+      if (prev && this.onTrack(prev)) b.pos = space;
+      b.rider = racer;
+      this.log(`🐗 ${this.name(racer)} takes the Boar${prev && this.onTrack(prev) ? ` from ${this.name(prev)}` : ""}!`, "power");
+    }
+  }
+  ridesBoar(id: RacerId): number {
+    return (this.race.boars ?? []).filter((b) => b.rider === id).length;
+  }
+
+  /** Stack a power on a racer for the rest of the race (Sponge). Before-race effects don't run mid-race. */
+  gain(holder: RacerId, power: string, cause?: Cause) {
+    const rs = this.r(holder);
+    rs.gained = [...(rs.gained ?? []), power];
+    const d = RACERS[power];
+    this.log(`${this.causeText(cause)}${this.name(holder)} gains ${d.name.endsWith("s") ? d.name + "'" : d.name + "'s"} ${d.power}`, "power");
+    this.used(cause, `gain ${holder} ${power}`);
+  }
+
+  /** Move 1 point from one player to another. Returns false (nothing happens) if the payer has none. */
+  payPoint(from: number, to: number, text: string, cause: Cause): boolean {
+    if (this.s.scores[from] < 1) return false;
+    this.addPoints(from, -1, text, cause, "power");
+    this.addPoints(to, 1, text, cause, "power");
+    return true;
+  }
+
+  /** Call the race off now (Sore Loser): no more places are awarded. Racers already finished keep theirs. */
+  cancelRace(text: string, cause?: Cause): never {
+    this.log(text, "system", cause ? { power: cause } : undefined);
+    this.race.cancelled = true;
+    throw new RaceOver();
   }
 
   /** Give a racer a borrowed power for this race; runs its "before my race" effect if it has one. */
@@ -495,6 +620,11 @@ export class Ctx {
       const d = RACERS[p];
       if (d?.ownDistance) dist = d.ownDistance(this, id, dist);
     }
+    const boars = this.ridesBoar(id);
+    if (boars) {
+      dist += 2 * boars;
+      this.log(`🐗 Boar: +${2 * boars} to ${this.poss(id)} main move`, "power");
+    }
     for (const [holder, d, p] of [...this.powers()]) {
       if (!d.mainMoveModifier) continue;
       const m = d.mainMoveModifier(this, holder, id);
@@ -504,10 +634,19 @@ export class Ctx {
       this.used({ holder, power: p }, `mod ${id} ${m}`);
     }
     dist = Math.max(0, dist);
+    let back = false;
+    if (dist > 0) {
+      for (const [holder, d, p] of [...this.powers()]) {
+        if (!d.mainMoveReverses?.(this, holder, id)) continue;
+        back = !back;
+        this.log(`${this.poss(holder)} ${d.power}: ${this.poss(id)} main move goes ${back ? "backwards" : "forwards again"}`, "power");
+        this.used({ holder, power: p }, `reverse ${id}`);
+      }
+    }
     this.drain();
     if (!this.onTrack(id)) return;
     if (dist === 0) this.log(`${this.name(id)} moves 0`, "move");
-    this.move(id, dist, "main");
+    this.move(id, back ? -dist : dist, "main");
     this.drain();
   }
 }
@@ -515,6 +654,19 @@ export class Ctx {
 // ---------- segments ----------
 
 export function runSetup(c: Ctx) {
+  // A player with two racers (Comeback Kid) sets their order: the first takes its turn, then the other.
+  for (const p of c.race.order) {
+    const toks = c.tokensOf(p);
+    if (toks.length < 2) continue;
+    const first = c.ask(p, {
+      racer: toks[0],
+      tag: "tokenOrder",
+      prompt: "You have two racers this race. Which one takes its turn first?",
+      options: toks.map((id) => ({ id, label: `${racerEmoji(id, c.r(id).partner)} ${c.name(id)} first` })),
+    }, true);
+    [first, ...toks.filter((t) => t !== first)].forEach((id, k) => (c.r(id).seq = k));
+    c.log(`${c.pname(p)} races ${c.tokensOf(p).map((id) => c.name(id)).join(", then ")}`, "system");
+  }
   for (const holder of c.order()) {
     for (const p of c.powersOf(holder)) {
       RACERS[p]?.beforeRace?.(c, holder);
@@ -531,14 +683,23 @@ function nextTurnRacer(c: Ctx): RacerId | null {
     if (c.onTrack(x)) return x;
   }
   const n = race.order.length;
-  let k = race.started ? race.normalIdx + 1 : 0;
+  let k = race.started ? race.normalIdx : 0;
+  let t = race.started ? (race.normalTok ?? 0) + 1 : 0;
   race.started = true;
-  for (let tries = 0; tries < n; tries++, k++) {
-    const id = c.racerOf(race.order[k % n]);
-    if (id && c.onTrack(id)) {
+  for (let tries = 0; tries < 2 * n + 4; tries++) {
+    const toks = c.tokensOf(race.order[k % n]);
+    if (t >= toks.length) {
+      k++;
+      t = 0;
+      continue;
+    }
+    const id = toks[t];
+    if (c.onTrack(id)) {
       race.normalIdx = k % n;
+      race.normalTok = t;
       return id;
     }
+    t++;
   }
   return null;
 }
@@ -572,7 +733,15 @@ export function runTurn(c: Ctx) {
   }
 
   if (c.onTrack(id)) {
-    if (rs.tripped) {
+    const trippedRoll = rs.tripped && c.powersOf(id).find((p) => RACERS[p]?.rollsWhileTripped?.(c, id));
+    if (trippedRoll) {
+      rs.tripped = false;
+      race.turn.flags.trippedRoll = trippedRoll;
+      c.log(`${c.poss(id)} ${RACERS[trippedRoll].power}: tripped, so ${c.name(id)} rolls double instead of skipping (and gets back up)`, "power");
+      c.used({ holder: id, power: trippedRoll }, `trippedRoll ${id}`);
+      c.drain();
+      if (c.onTrack(id)) mainMove(c, id, true);
+    } else if (rs.tripped) {
       rs.tripped = false;
       c.log(`${c.name(id)} is tripped and skips the main move (gets back up)`, "move");
     } else {
@@ -589,6 +758,10 @@ export function runTurn(c: Ctx) {
       if (!skipped && c.onTrack(id)) mainMove(c, id);
     }
   }
+  if (race.turn.face !== undefined) {
+    c.emit({ t: "mainRolled", racer: id, face: race.turn.face });
+    c.drain();
+  }
   if (c.onTrack(id)) {
     c.emit({ t: "turnEnd", racer: id, startPos: race.turn.startPos, endPos: c.r(id).pos });
     c.drain();
@@ -596,28 +769,36 @@ export function runTurn(c: Ctx) {
   race.turn = null;
 }
 
-function mainMove(c: Ctx, id: RacerId) {
+function mainMove(c: Ctx, id: RacerId, rollOnly = false) {
   const race = c.race;
   const owner = c.r(id).owner;
   const alts: PendingOption[] = [];
-  for (const p of c.powersOf(id)) {
+  for (const p of rollOnly ? [] : c.powersOf(id)) {
     const d = RACERS[p];
     for (const o of d?.mainMoveAlternatives?.(c, id) ?? []) alts.push({ id: `alt:${p}:${o.id}`, label: o.label });
   }
+  // A power like Bluffer's replaces the roll entirely (unless the racer must roll, e.g. Waddles while tripped).
+  const canRoll = rollOnly || !alts.length || !c.powersOf(id).some((p) => RACERS[p]?.replacesRoll);
   const choice = c.ask(owner, {
     racer: id,
     tag: "roll",
     prompt: `${c.name(id)}: your main move`,
-    options: [{ id: "roll", label: "🎲 Roll the die" }, ...alts],
-  }, true);
+    options: [...(canRoll ? [{ id: "roll", label: "🎲 Roll the die" }] : []), ...alts],
+  }, canRoll);
   if (choice !== "roll") {
     const [, p, ...rest] = choice.split(":");
     RACERS[p].doAlternative!(c, id, rest.join(":"));
     return;
   }
-  let face = c.d6();
+  // Usually one die; Dicey rolls six.
+  let nDice = 1;
+  for (const p of c.powersOf(id)) nDice = Math.max(nDice, RACERS[p]?.mainDice?.(c, id) ?? 1);
+  const rollAll = () => Array.from({ length: nDice }, () => c.d6(id));
+  const showDice = (fs: number[]) => fs.map((f) => ({ racer: id, face: f }));
+  let faces = rollAll();
+  let face = faces[0];
   race.lastDie = { racer: id, face };
-  c.log(`🎲 ${c.name(id)} rolls a ${face}`, "die", { dice: [{ racer: id, face }] });
+  c.log(`🎲 ${c.name(id)} rolls ${nDice > 1 ? faces.join(", ") : `a ${face}`}`, "die", { dice: showDice(faces) });
 
   const usedRerolls: Record<string, number> = {};
   let total = 0;
@@ -629,35 +810,83 @@ function mainMove(c: Ctx, id: RacerId) {
       const left = g - (usedRerolls[key] ?? 0);
       if (left > 0) opts.push({ id: `reroll:${key}`, label: `🎲 Reroll (${d.power}${left > 1 ? `, ${left} left` : ""})` });
     }
-    if (!opts.length) break;
-    const a = c.ask(owner, {
-      racer: id,
-      tag: "reroll",
-      prompt: `${c.name(id)} rolled a ${face}. Keep it or reroll?`,
-      options: [{ id: "keep", label: `Keep the ${face}` }, ...opts],
-    });
-    if (a === "keep" || !a.startsWith("reroll:")) break;
-    const key = a.slice("reroll:".length);
-    usedRerolls[key] = (usedRerolls[key] ?? 0) + 1;
+    let a = "keep";
+    if (opts.length)
+      a = c.ask(owner, {
+        racer: id,
+        tag: "reroll",
+        prompt: `${c.name(id)} rolled ${nDice > 1 ? faces.join(", ") : `a ${face}`}. Keep it or reroll?`,
+        options: [{ id: "keep", label: nDice > 1 ? "Keep these dice" : `Keep the ${face}` }, ...opts],
+      });
+    let key: string;
+    if (a === "keep" || !a.startsWith("reroll:")) {
+      // The roller is happy with it: other racers' powers may still force a reroll (once per turn each).
+      let forced: string | null = null;
+      for (const [holder, d, p] of [...c.powers()]) {
+        const fk = `forceReroll:${holder}:${p}`;
+        if (holder === id || !d.forceReroll || race.turn!.flags[fk]) continue;
+        if (d.forceReroll(c, holder, id, face)) {
+          race.turn!.flags[fk] = true;
+          forced = `${holder}:${p}`;
+          break;
+        }
+      }
+      if (!forced) break;
+      key = forced;
+    } else {
+      key = a.slice("reroll:".length);
+      usedRerolls[key] = (usedRerolls[key] ?? 0) + 1;
+    }
     total++;
-    face = c.d6();
+    faces = rollAll();
+    face = faces[0];
     race.lastDie = { racer: id, face, label: "reroll" };
     const src = RACERS[key.split(":")[1]];
-    c.log(`🎲 ${c.name(id)} rerolls (${src?.power}): ${face}`, "die", { dice: [{ racer: id, face }] });
+    c.log(`🎲 ${c.name(id)} rerolls (${src?.power}): ${faces.join(", ")}`, "die", { dice: showDice(faces) });
     c.emit({ t: "rerolled", racer: id, source: key, n: total });
     c.drain();
     if (!c.onTrack(id)) return;
   }
 
-  for (const p of c.powersOf(id)) {
-    const d = RACERS[p];
-    if (d?.adjustFace) face = d.adjustFace(c, id, face);
+  if (nDice === 1) {
+    for (const p of c.powersOf(id)) {
+      const d = RACERS[p];
+      if (d?.adjustFace) face = d.adjustFace(c, id, face);
+    }
+    faces = [face];
   }
   race.turn!.face = face;
+  race.turn!.faces = faces.slice();
   race.lastDie = { racer: id, face };
-  c.emit({ t: "faceFinal", racer: id, face });
+  // Every die counts as rolled for face triggers (each die is its own event, so two 6s trigger twice).
+  faces.forEach((f, k) => c.emit({ t: "faceFinal", racer: id, face: f, ...(nDice > 1 ? { die: k } : {}) }));
   c.drain();
   if (race.turn!.mainCancelled || !c.onTrack(id)) return;
+  let base: number | null = face;
+  for (const p of c.powersOf(id)) {
+    const d = RACERS[p];
+    if (nDice > 1 && d?.pickFromDice) {
+      base = d.pickFromDice(c, id, faces);
+      break;
+    }
+    if (nDice === 1 && d?.extendRoll) {
+      base = d.extendRoll(c, id, face);
+      break;
+    }
+  }
+  if (race.turn!.mainCancelled || !c.onTrack(id)) return;
+  if (base === null) {
+    race.turn!.mainCancelled = true;
+    c.log(`${c.name(id)} doesn't move`, "move");
+    return;
+  }
+  if (nDice > 1) race.turn!.face = base;
+  face = base;
+  const tr = race.turn!.flags.trippedRoll;
+  if (typeof tr === "string") {
+    c.log(`${c.poss(id)} ${RACERS[tr].power}: the ${face} is doubled to ${face * 2}`, "power");
+    face *= 2;
+  }
   c.mainMoveDistance(id, face);
 }
 

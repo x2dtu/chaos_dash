@@ -16,6 +16,8 @@ export interface PowerHooks {
   skipMainMove?(c: Ctx, self: RacerId, current: RacerId): boolean;
   /** "Instead of rolling" options offered on the holder's own roll prompt. */
   mainMoveAlternatives?(c: Ctx, self: RacerId): PendingOption[];
+  /** The holder can't roll for its main move: only its mainMoveAlternatives are offered (e.g. Bluffer). */
+  replacesRoll?: boolean;
   /** Carry out an alternative chosen from mainMoveAlternatives. */
   doAlternative?(c: Ctx, self: RacerId, option: string): void;
   /** Rerolls this power grants `roller` per turn. */
@@ -26,12 +28,32 @@ export interface PowerHooks {
   ownDistance?(c: Ctx, self: RacerId, dist: number): number;
   /** Additive modifier to `roller`'s main move. Non-zero results count as the power taking effect. */
   mainMoveModifier?(c: Ctx, self: RacerId, roller: RacerId): number;
+  /** Return true to make `roller`'s main move go backwards. An even number of reversals is a forward move. */
+  mainMoveReverses?(c: Ctx, self: RacerId, roller: RacerId): boolean;
+  /** Every die roll in the race (not just main moves): force `roller`'s result (e.g. always 1), or null. */
+  forceDie?(c: Ctx, self: RacerId, roller: RacerId | null): number | null;
+  /** Every die roll in the race, after forcing: may replace the result (e.g. reroll sixes). */
+  afterDie?(c: Ctx, self: RacerId, roller: RacerId | null, face: number): number;
+  /** After `roller` settles on a main-move roll: return true to force one reroll (ask the holder's owner inside). */
+  forceReroll?(c: Ctx, self: RacerId, roller: RacerId, face: number): boolean;
+  /** Owner-only: while tripped, roll the main move instead of skipping it (then stand up). */
+  rollsWhileTripped?(c: Ctx, self: RacerId): boolean;
+  /** When the race ends (including a called-off race), for holders still on the track. No choices here. */
+  atRaceEnd?(c: Ctx, self: RacerId): void;
   /** Subscribe to queued race events. */
   onEvent?(c: Ctx, self: RacerId, ev: RaceEvent): void;
   /** A racer `mover` would end up on `space`; return a replacement space, or null. */
   redirectArrival?(c: Ctx, self: RacerId, mover: RacerId, space: number): number | null;
   /** Return true to block `mover` from finishing by overshooting. */
   blocksOvershoot?(c: Ctx, self: RacerId, mover: RacerId): boolean;
+  /** A racer is about to finish 1st: return true if this power took over (e.g. knocked it out instead). */
+  interceptFinish?(c: Ctx, self: RacerId, racer: RacerId): boolean;
+  /** Owner-only, single-die rolls: after the roll settles, may keep rolling. Returns the main-move base, or null for no move. */
+  extendRoll?(c: Ctx, self: RacerId, face: number): number | null;
+  /** Owner-only: how many dice the main move rolls (default 1). */
+  mainDice?(c: Ctx, self: RacerId): number;
+  /** Owner-only, multi-dice rolls: turn the dice into a main-move base, or null for no move. */
+  pickFromDice?(c: Ctx, self: RacerId, faces: number[]): number | null;
   /** Called synchronously when any racer finishes. */
   afterFinish?(c: Ctx, self: RacerId, racer: RacerId, place: number): void;
   /** While moving, don't count spaces with other racers on them. */

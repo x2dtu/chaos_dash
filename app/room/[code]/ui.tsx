@@ -17,12 +17,13 @@ export function RacerIcon({ id, size = "1em" }: { id: RacerId; size?: string }) 
   return <>{r.emoji}</>;
 }
 
-export function racerTitle(id: RacerId, extra?: string, partner?: RacerId) {
+export function racerTitle(id: RacerId, extra?: string, partner?: RacerId, gained?: string[]) {
   const r = RACERS[id];
   if (!r) return id;
   let t = `${r.name} — ${r.power}: ${r.text}`;
   if (partner && RACERS[partner]) t += `\n${RACERS[partner].name} — ${RACERS[partner].power}: ${RACERS[partner].text}`;
   if (extra && RACERS[extra]) t += `\nBorrowed: ${RACERS[extra].name}'s ${RACERS[extra].power}: ${RACERS[extra].text}`;
+  for (const g of gained ?? []) if (RACERS[g]) t += `\nSoaked up: ${RACERS[g].name}'s ${RACERS[g].power}: ${RACERS[g].text}`;
   return t;
 }
 

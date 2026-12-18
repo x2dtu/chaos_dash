@@ -6,8 +6,8 @@ function enGarde(c: Ctx, self: string, targets: string[]) {
   if (!targets.length) return;
   const t = c.chooseRacer(self, "clash", "En Garde! Challenge a racer on your space?", targets, "No challenge");
   if (!t) return;
-  const a = c.d6();
-  const b = c.d6();
+  const a = c.d6(self);
+  const b = c.d6(t);
   const winner = a >= b ? self : t;
   c.log(`⚔️ ${c.name(self)} challenges ${c.name(t)}: ${a} vs ${b}. ${c.name(winner)} wins!`, "die", {
     power: { holder: self, power: "clash" },

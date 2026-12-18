@@ -11,7 +11,7 @@ import { getTrack } from "./tracks";
 import type { MatchState, Pending, Segment } from "./types";
 
 /** Choices worth simulating. Long-term picks (Mystery Box, Echo, Oracle) and number guesses use the heuristic. */
-const SMART_TAGS = new Set(["roll", "reroll", "brewster", "boomer", "pep", "clash", "tagalong", "swirl", "crasher", "mimic"]);
+const SMART_TAGS = new Set(["roll", "reroll", "brewster", "boomer", "pep", "clash", "tagalong", "swirl", "crasher", "mimic", "prima", "banana", "pounce", "mayhem3", "naysayer", "inky", "daredevil", "trader", "dicey"]);
 
 /** A main move skipped (being tripped) or gained (extra turn) is worth about one average roll. */
 const MOVE_VALUE = 3.5;

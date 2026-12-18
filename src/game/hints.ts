@@ -41,6 +41,11 @@ export function computeHints(v: MatchView, positions?: Record<RacerId, number | 
       return fallback; // a hint must never break the board
     }
   };
+  // Boars (Rodeo) are pieces, not powers: shown whatever happens to their owner's powers.
+  for (const b of race.boars ?? []) {
+    if (b.rider && c.onTrack(b.rider)) (out.badges[b.rider] ??= []).push({ icon: "🐗", label: "Riding the Boar: +2 to its main move. Stop on its space to take it" });
+    else if (!b.rider) (out.marks[b.pos] ??= []).push({ icon: "🐗", label: "The Boar: stop here to ride it (+2 to your main move)" });
+  }
   for (const [holder, d] of c.powers()) {
     for (const m of safe(() => d.boardMarks?.(c, holder) ?? [], [])) (out.marks[m.space] ??= []).push({ icon: m.icon, label: m.label });
     for (const b of safe(() => d.badges?.(c, holder) ?? [], [])) (out.badges[b.racer] ??= []).push({ icon: b.icon, label: b.label });

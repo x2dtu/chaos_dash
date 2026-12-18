@@ -23,7 +23,11 @@ export function chooseAction(v: MatchView): Action | null {
       // Later races are worth more: usually save the stronger racer(s).
       const want = v.settings.duo ? 2 : 1;
       const sorted = opts.slice().sort((a, b) => RACERS[a].strength - RACERS[b].strength);
-      const racers = rand() < 0.7 ? sorted.slice(0, want) : sorted.slice(-want);
+      let racers = rand() < 0.7 ? sorted.slice(0, want) : sorted.slice(-want);
+      // Comeback Kid races again in every later race, so send it out first.
+      if (opts.includes("comebackkid") && v.results.length < v.settings.races - 1 && !racers.includes("comebackkid"))
+        racers = ["comebackkid", ...racers.filter((id) => id !== "comebackkid")].slice(0, want);
+      if (racers.length < want) racers = [...racers, ...sorted.filter((id) => !racers.includes(id))].slice(0, want);
       return { type: "pick", racers };
     }
     case "results":
@@ -61,8 +65,13 @@ export function answerPending(v: MatchView): string {
 
   switch (p.tag) {
     case "roll": {
+      // Bluffer can't roll: its secret die is the main move.
+      const bluff = ids.find((id) => id.startsWith("alt:bluffer"));
+      if (bluff && !has("roll")) return bluff;
       const stilts = ids.find((id) => id.startsWith("alt:stilts"));
       if (stilts) return stilts;
+      const digby = ids.find((id) => id.startsWith("alt:digby"));
+      if (digby) return digby;
       const swaps = ids.filter((id) => id.startsWith("alt:swapsy:"));
       if (swaps.length) {
         // Don't swap with someone who can just swap back (Swapsy, or Mimic who would copy the new leader).
@@ -74,7 +83,7 @@ export function answerPending(v: MatchView): string {
           .sort((a, b) => b.gain - a.gain)[0];
         if (best && best.gain >= 5) return best.id;
       }
-      return "roll";
+      return has("roll") ? "roll" : ids[0];
     }
     case "reroll": {
       const reroll = ids.find((id) => id.startsWith("reroll:"));
@@ -118,6 +127,60 @@ export function answerPending(v: MatchView): string {
     case "oracle":
     case "mysterybox":
     case "mimic": {
+      const best = ids.map((id) => ({ id, score: (RACERS[id]?.strength ?? 0) + rand() })).sort((a, b) => b.score - a.score)[0];
+      return best.id;
+    }
+    case "banana": {
+      // Trip a leader that isn't ours.
+      return ids.find((id) => id !== "skip" && !mine(v, id)) ?? "skip";
+    }
+    case "naysayer": {
+      // Boo a good roll by an opponent.
+      const roller = v.race?.turn?.racer;
+      return roller && !mine(v, roller) && (v.race?.lastDie?.face ?? 0) >= 4 ? "yes" : "no";
+    }
+    case "inky": {
+      // Worth it once opponents are well ahead.
+      const gain = Object.values(v.race?.racers ?? {})
+        .filter((r) => r.status === "track" && r.owner !== v.you)
+        .reduce((a, r) => a + Math.max(0, r.pos - myPos), 0);
+      return gain >= 8 ? "yes" : "no";
+    }
+    case "tokenOrder":
+      // Mentor wants to be last so its student belongs to another player.
+      return ids.find((id) => !hasPower(v, id, ["mentor"])) ?? ids[0];
+    case "bluffer":
+    case "bluffGuess": {
+      const x = rand();
+      return x < 0.5 ? "6" : x < 0.8 ? "5" : "4";
+    }
+    case "dicey":
+      return ids.map(Number).sort((a, b) => b - a)[0].toString();
+    case "daredevil": {
+      const f = v.race?.turn?.flags ?? {};
+      return Number(f["daredevil:last"] ?? 6) <= 3 && Number(f["daredevil:total"] ?? 99) <= 6 ? "yes" : "no";
+    }
+    case "trader": {
+      // Take a racer that's ahead of mine.
+      const best = ids
+        .filter((id) => id !== "skip")
+        .map((id) => ({ id, gain: pos(v, id) - myPos }))
+        .sort((a, b) => b.gain - a.gain)[0];
+      return best && best.gain > 0 ? best.id : "skip";
+    }
+    case "pounce":
+      return "yes";
+    case "prima":
+      // Prefer swapping with an opponent; ties among leaders: any.
+      return ids.find((id) => !mine(v, id)) ?? ids[0];
+    case "mayhem3": {
+      // Warp to the farthest space ahead (trips whoever is there).
+      const best = ids.map(Number).sort((a, b) => b - a)[0];
+      return String(best);
+    }
+    case "bestie":
+    case "standin": {
+      // Long-term picks: the strongest-looking option (Bestie: the opponent racer most likely to run ahead).
       const best = ids.map((id) => ({ id, score: (RACERS[id]?.strength ?? 0) + rand() })).sort((a, b) => b.score - a.score)[0];
       return best.id;
     }

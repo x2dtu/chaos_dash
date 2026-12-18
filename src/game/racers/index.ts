@@ -37,8 +37,48 @@ import { referee } from "./referee";
 import { tagalong } from "./tagalong";
 import { crasher } from "./crasher";
 import { echo } from "./echo";
+// Stage 2
+import { prima } from "./prima";
+import { boing } from "./boing";
+import { rocket } from "./rocket";
+import { banana } from "./banana";
+import { digby } from "./digby";
+import { heir } from "./heir";
+import { chaser } from "./chaser";
+import { bestie } from "./bestie";
+import { hotshot } from "./hotshot";
+import { zoomer } from "./zoomer";
+import { pounce } from "./pounce";
+import { squirt } from "./squirt";
+import { standin } from "./standin";
+import { mayhem } from "./mayhem";
+import { howler } from "./howler";
+import { crabby } from "./crabby";
+import { naysayer } from "./naysayer";
+import { dawdle } from "./dawdle";
+import { innkeeper } from "./innkeeper";
+import { inky } from "./inky";
+import { gremlin } from "./gremlin";
+import { sponge } from "./sponge";
+import { rival } from "./rival";
+import { staticRacer } from "./static";
+import { grumps } from "./grumps";
+import { waddles } from "./waddles";
+import { soreloser } from "./soreloser";
+import { mentor } from "./mentor";
+import { zapper } from "./zapper";
+import { shade } from "./shade";
+import { rodeo } from "./rodeo";
+import { bluffer } from "./bluffer";
+import { dicey } from "./dicey";
+import { daredevil } from "./daredevil";
+import { trader } from "./trader";
+import { comebackkid } from "./comebackkid";
 
-export const ROSTER: RacerDef[] = [brewster, bramble, slick, zeppo, rambler, pep, whistle, mimic, lou, clash, mysterybox, swapsy, guess, sludge, dash, razz, boulder, swirl, wiggles, sidekick, hopper, stilts, underdog, abra, oracle, chomper, magnet, boomer, cupid, jitters, uphill, cutter, referee, tagalong, crasher, echo];
+export const ROSTER: RacerDef[] = [brewster, bramble, slick, zeppo, rambler, pep, whistle, mimic, lou, clash, mysterybox, swapsy, guess, sludge, dash, razz, boulder, swirl, wiggles, sidekick, hopper, stilts, underdog, abra, oracle, chomper, magnet, boomer, cupid, jitters, uphill, cutter, referee, tagalong, crasher, echo,
+  prima, boing, rocket, banana, digby, heir, chaser, bestie, hotshot, zoomer, pounce, squirt, standin, mayhem,
+  howler, crabby, naysayer, dawdle, innkeeper, inky, gremlin, sponge, rival, staticRacer, grumps, waddles, soreloser, mentor, zapper,
+  shade, rodeo, bluffer, dicey, daredevil, trader, comebackkid];
 for (const r of ROSTER) RACERS[r.id] = r;
 export const ROSTER_IDS = ROSTER.map((r) => r.id);
 export { RACERS };

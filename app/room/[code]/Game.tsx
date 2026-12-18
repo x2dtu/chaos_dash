@@ -9,7 +9,7 @@ import { calloutMs, introMs, introStaggerMs, isRepeatCallout } from "../../../sr
 import { racerName } from "../../../src/game/names";
 
 const possessive = (n: string) => (n.endsWith("s") ? `${n}'` : `${n}'s`);
-import type { Action, LogEntry, MatchView, RaceState } from "../../../src/game/types";
+import type { Action, LogEntry, MatchView, RaceState, RacerState } from "../../../src/game/types";
 import type { RoomUpdate } from "../../../src/server/protocol";
 import { Die, playerColor, RacerCard, RacerIcon, racerTitle, Token } from "./ui";
 
@@ -109,6 +109,13 @@ function PaceToggle({ slow, isHost }: { slow: boolean; isHost: boolean }) {
   );
 }
 
+/** A player's racers on the track, in their turn order (two with an extra racer). */
+function tokensOf(race: RaceState, p: number): RacerState[] {
+  return Object.values(race.racers)
+    .filter((r) => r.owner === p)
+    .sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
+}
+
 function Scoreboard({ g, shown, lobby }: { g: MatchView; shown: number; lobby: RoomUpdate["lobby"] }) {
   // Scores catch up as log entries play, so the board never spoils what's about to happen.
   const unplayed = g.players.map((_, i) => g.log.filter((l) => l.i > shown && l.points?.player === i).reduce((a, l) => a + l.points!.n, 0));
@@ -117,7 +124,7 @@ function Scoreboard({ g, shown, lobby }: { g: MatchView; shown: number; lobby: R
   return (
     <div className="scoreboard">
       {g.players.map((p, i) => {
-        const racer = g.race && (g.phase === "race" || g.phase === "results") ? Object.values(g.race.racers).find((r) => r.owner === i) : null;
+        const mine = g.race && (g.phase === "race" || g.phase === "results") ? tokensOf(g.race, i) : [];
         const seat = lobby.seats[i];
         const human = seat?.kind === "human";
         const standIn = human && p.kind === "ai";
@@ -129,12 +136,12 @@ function Scoreboard({ g, shown, lobby }: { g: MatchView; shown: number; lobby: R
               {p.kind === "ai" ? "🤖" : "🧑"} {p.name}
               {i === g.you && " (you)"}
             </span>
-            {racer && (
-              <span className="inline-icon" title={racerTitle(racer.id, racer.extra, racer.partner)}>
+            {mine.map((racer) => (
+              <span key={racer.id} className="inline-icon" title={racerTitle(racer.id, racer.extra, racer.partner, racer.gained)}>
                 <RacerIcon id={racer.id} />
                 {racer.partner && <RacerIcon id={racer.partner} />}
               </span>
-            )}
+            ))}
             <b className="pts">{g.scores[i] - unplayed[i]}</b>
             {flash && flash.player === i && (
               <span key={lastShown!.i} className={`pts-flash ${flash.n < 0 ? "neg" : ""}`}>
@@ -311,6 +318,7 @@ function ResultTable({ g, index }: { g: MatchView; index: number }) {
   return (
     <div className="result">
       <h3>Race {index + 1} results</h3>
+      {r.cancelled && <p className="muted">😭 The race was called off: no more places were awarded.</p>}
       <ol>
         {r.places.map((pl) => (
           <li key={pl.racer}>
@@ -407,7 +415,7 @@ function Race({ g, send, afk, pb, slow }: { g: MatchView; send: (a: Action) => v
   const lastTurnShown = [...raceLog].reverse().find((l) => l.turnOf)?.turnOf ?? null;
   const shownTurn = caughtUp ? race.current : lastTurnShown;
 
-  const racers = race.order.map((p) => Object.values(race.racers).find((r) => r.owner === p)!).filter(Boolean);
+  const racers = race.order.flatMap((p) => tokensOf(race, p));
   const byCell = new Map<number, string[]>();
   for (const r of racers) {
     const p = posOf(r.id);
@@ -577,7 +585,7 @@ function arrowIcon(layout: TrackLayout, i: number, v: number) {
 
 function tokenTitle(g: MatchView, race: RaceState, id: string) {
   const r = race.racers[id];
-  let t = `${racerTitle(id, r.extra, r.partner)}\nPlayer: ${g.players[r.owner].name}`;
+  let t = `${racerTitle(id, r.extra, r.partner, r.gained)}\nPlayer: ${g.players[r.owner].name}`;
   if (r.copyOf) t += `\nCopying: ${racerName(r.copyOf, race.racers[r.copyOf]?.partner)}`;
   if (r.tripped) t += "\nTripped: skips the next main move";
   return t;
@@ -640,10 +648,11 @@ function Center({
       <div className="die-box">
         <div className="dice-row">
           {dice?.dice?.length ? (
-            dice.dice.map((d, k) => (
+            dice.dice.map((d, k, all) => (
               <div key={k} className="die-with-token">
-                <Die face={d.face} rollKey={dice.i} size={compact ? (dice.dice!.length > 1 ? 36 : 44) : dice.dice!.length > 1 ? 52 : 64} />
-                {dice.dice!.length > 1 && race.racers[d.racer] && <Token id={d.racer} partner={race.racers[d.racer].partner} owner={race.racers[d.racer].owner} small />}
+                {/* Several dice: smaller; six for one racer (Dicey) smaller still, without a token under each. */}
+                <Die face={d.face} rollKey={dice.i} size={all.length > 2 ? (compact ? 26 : 34) : compact ? (all.length > 1 ? 36 : 44) : all.length > 1 ? 52 : 64} />
+                {all.length > 1 && all.some((x) => x.racer !== all[0].racer) && race.racers[d.racer] && <Token id={d.racer} partner={race.racers[d.racer].partner} owner={race.racers[d.racer].owner} small />}
               </div>
             ))
           ) : (
@@ -720,16 +729,14 @@ function Center({
 }
 
 function TurnOrder({ g, race }: { g: MatchView; race: RaceState }) {
-  const racerOf = (p: number) => Object.values(race.racers).find((r) => r.owner === p);
   const extra = race.extraTurns.filter((id) => race.racers[id]?.status === "track");
+  const seq = race.order.flatMap((p) => tokensOf(race, p).map((r) => ({ p, r })));
   return (
     <div className="turn-order">
       <span className="muted">Turn order:</span>
-      {race.order.map((p, k) => {
-        const r = racerOf(p);
-        if (!r) return null;
+      {seq.map(({ p, r }, k) => {
         return (
-          <span key={p} className={`snake-chip ${race.current === r.id ? "now" : ""} ${r.status !== "track" ? "done" : ""}`} style={{ borderColor: playerColor(p) }}>
+          <span key={r.id} className={`snake-chip ${race.current === r.id ? "now" : ""} ${r.status !== "track" ? "done" : ""}`} style={{ borderColor: playerColor(p) }}>
             {k > 0 && "→ "}
             <RacerIcon id={r.id} />
             {r.partner && <RacerIcon id={r.partner} />} {racerName(r.id, r.partner)}
@@ -854,9 +861,7 @@ function Lineup({
 }) {
   return (
     <div className="lineup">
-      {race.order.map((p) => {
-        const r = Object.values(race.racers).find((x) => x.owner === p);
-        if (!r) return null;
+      {race.order.flatMap((p) => tokensOf(race, p).map((r) => ({ p, r }))).map(({ p, r }) => {
         const d = RACERS[r.id];
         const pos = posOf(r.id);
         const status =
@@ -888,6 +893,11 @@ function Lineup({
                   + <RacerIcon id={r.extra} /> <b>{RACERS[r.extra].power}:</b> {RACERS[r.extra].text}
                 </div>
               )}
+              {(r.gained ?? []).filter((x) => RACERS[x]).map((x) => (
+                <div key={`gained-${x}`} className="small borrowed">
+                  + <RacerIcon id={x} /> <b>{RACERS[x].power}:</b> {RACERS[x].text}
+                </div>
+              ))}
               {r.copyOf && RACERS[r.copyOf] && <div className="small borrowed">🪞 copying {racerName(r.copyOf, race.racers[r.copyOf]?.partner)}</div>}
               {oracle && RACERS[oracle] && <div className="small borrowed">🔮 foresees <RacerIcon id={oracle} /> {RACERS[oracle].name} winning</div>}
               {guess !== undefined && <div className="small borrowed">🎓 called a {String(guess)} this turn</div>}
@@ -1013,12 +1023,10 @@ function RaceIntro({ g, slow, onDone }: { g: MatchView; slow: boolean; onDone: (
           {race.index === 0 ? " (won the roll-off)" : " (farthest behind last race)"}
         </div>
         <div className="intro-lineup">
-          {race.order.map((p, k) => {
-            const r = Object.values(race.racers).find((x) => x.owner === p);
-            if (!r) return null;
+          {race.order.flatMap((p) => tokensOf(race, p).map((r) => ({ p, r }))).map(({ p, r }, k) => {
             const defs = [RACERS[r.id], ...(r.partner && RACERS[r.partner] ? [RACERS[r.partner]] : [])];
             return (
-              <div key={p} className="intro-racer" style={{ animationDelay: `${250 + k * stagger}ms`, borderColor: playerColor(p) }}>
+              <div key={r.id} className="intro-racer" style={{ animationDelay: `${250 + k * stagger}ms`, borderColor: playerColor(p) }}>
                 <div className="intro-pos" style={{ background: playerColor(p) }}>
                   {k + 1}
                 </div>

@@ -1,5 +1,5 @@
 import type { RacerDef } from "../defs";
-import { RACERS } from "./registry";
+import { OUTSIDE_RACE, RACERS } from "./registry";
 
 export const echo: RacerDef = {
   id: "echo", name: "Echo", emoji: "🔊", color: "#26a69a", strength: 2,
@@ -9,7 +9,7 @@ export const echo: RacerDef = {
     // A combined (Tag Team) winner offers both of its racers' powers.
     const winners = [
       ...new Set(c.s.results.flatMap((r) => r.places.filter((pl) => pl.place === 1).flatMap((pl) => [pl.racer, ...(pl.partner ? [pl.partner] : [])]))),
-    ].filter((id) => id !== "echo" && !c.ownPowers(self).includes(id) && RACERS[id]);
+    ].filter((id) => id !== "echo" && !OUTSIDE_RACE.has(id) && !c.ownPowers(self).includes(id) && RACERS[id]);
     if (!winners.length) return;
     const a = c.ask(c.r(self).owner, {
       racer: self,
