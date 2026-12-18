@@ -871,6 +871,12 @@ test("Inky: once per race, pulls everyone to its space and trips them (not stopp
   sb.dice(1).turn("inky");
   assert.equal(sb.asked.filter((p) => p.tag === "inky").length, 1, "once per race");
 });
+test("Inky's pull respects Boulder: pulled onto a Boulder holder's space, racers land just behind", () => {
+  const sb = new Sandbox([{ id: "inky", pos: 10, extra: "boulder" }, { id: "echo", pos: 3 }, { id: "abra", pos: 20 }]).answer("yes").dice(1);
+  sb.turn("inky");
+  assert.deepEqual([sb.pos("echo"), sb.pos("abra")], [9, 9]);
+  assert.ok(sb.r("echo").tripped && sb.r("abra").tripped, "still tripped");
+});
 test("Gremlin: another racer's 3 moves it backwards the full amount", () => {
   assert.equal(new Sandbox([{ id: "gremlin", pos: 0 }, { id: "echo", pos: 10 }]).dice(3).turn("echo").pos("echo"), 7);
   assert.equal(new Sandbox([{ id: "gremlin", pos: 0 }, { id: "zeppo", pos: 10 }]).dice(3).turn("zeppo").pos("zeppo"), 4, "3 + Zeppo's 3 = 6 back");

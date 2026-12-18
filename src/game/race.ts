@@ -456,18 +456,26 @@ export class Ctx {
    */
   groupWarp(ids: RacerId[], space: number, cause?: Cause, opts: { apart?: boolean; text?: string } = {}): RacerId[] {
     const to = Math.min(Math.max(0, space), this.track.length - 1);
-    const moving = ids.filter((id) => this.onTrack(id) && this.r(id).pos !== to);
-    if (!moving.length) return [];
-    const from: Record<RacerId, number> = {};
-    for (const id of moving) {
-      from[id] = this.r(id).pos;
-      this.r(id).pos = to;
-    }
-    this.log(opts.text ?? `${this.causeText(cause)}${moving.map((id) => this.name(id)).join(", ")} warp${moving.length === 1 ? "s" : ""} to space ${to}`, "power");
-    for (const id of moving) this.emit({ t: "warped", racer: id, from: from[id], to, by: cause });
-    this.used(cause, `gwarp ${moving.join(",")} ${to}`);
-    for (const id of moving) this.emit({ t: "stopped", racer: id, space: to, others: opts.apart ? [] : this.at(to, id), via: "warp" });
-    return moving;
+    // Each arrival still obeys space rules like Boulder's (put on the space behind), so targets can differ.
+    const plan = ids
+      .filter((id) => this.onTrack(id))
+      .map((id) => {
+        const r2 = this.redirect(id, to);
+        return { id, from: this.r(id).pos, at: r2.space, bump: r2.cause };
+      })
+      .filter((m) => m.at !== m.from || (m.bump && m.from !== to));
+    if (!plan.length) return [];
+    for (const m of plan) this.r(m.id).pos = m.at;
+    this.log(opts.text ?? `${this.causeText(cause)}${plan.map((m) => this.name(m.id)).join(", ")} warp${plan.length === 1 ? "s" : ""} to space ${to}`, "power");
+    for (const m of plan) this.emit({ t: "warped", racer: m.id, from: m.from, to: m.at, by: cause });
+    this.used(cause, `gwarp ${plan.map((m) => m.id).join(",")} ${to}`);
+    for (const m of plan)
+      if (m.bump) {
+        this.log(`${this.causeText(m.bump)}${this.name(m.id)} is bumped back to space ${m.at}`, "power");
+        this.used(m.bump, `bump ${m.id} ${m.at}`);
+      }
+    for (const m of plan) this.emit({ t: "stopped", racer: m.id, space: m.at, others: opts.apart ? [] : this.at(m.at, m.id), via: "warp" });
+    return plan.map((m) => m.id);
   }
 
   /** Swap two racers' spaces (both warp). */
