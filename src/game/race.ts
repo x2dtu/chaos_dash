@@ -394,6 +394,7 @@ export class Ctx {
       }
     }
     let to = Math.max(0, raw);
+    const aimed = to;
     const finishing = to >= L;
     let redirect: Cause | undefined;
     if (!finishing) {
@@ -402,16 +403,12 @@ export class Ctx {
       redirect = r2.cause;
     }
     if (finishing) to = L;
-    if (to === from) {
-      if (redirect) {
-        this.log(`${this.causeText(redirect)}${this.name(id)} can't get onto space ${from + n} and stays put`, "power");
-        this.used(redirect, `block ${id} ${from}`);
-      }
-      return false;
-    }
+    if (to === from && !redirect) return false;
+    // Put back onto its starting space (Boulder): it still moved there and stops there (stars, rocks, stop powers).
     const passed = dir > 0 ? this.order().filter((o) => o !== id && this.r(o).pos > from && this.r(o).pos < to) : [];
     rs.pos = to;
-    const what = text ?? `${this.causeText(cause)}${this.name(id)} moves ${n > 0 ? "+" : ""}${n} (${from} → ${finishing ? "finish" : to})`;
+    // Show where it was headed; a bump (Boulder) is logged right after.
+    const what = text ?? `${this.causeText(cause)}${this.name(id)} moves ${n > 0 ? "+" : ""}${n} (${from} → ${finishing ? "finish" : redirect ? aimed : to})`;
     this.log(what, kind === "main" ? "move" : kind === "arrow" ? "track" : "power");
     this.emit({ t: "moved", racer: id, from, to, passed, kind, by: cause });
     this.used(cause, `move ${id} ${from}->${to}`);
@@ -442,7 +439,8 @@ export class Ctx {
     let to = Math.min(Math.max(0, space), this.track.length - 1);
     const r2 = this.redirect(id, to);
     to = r2.space;
-    if (to === from) return false;
+    // A warp put straight back where it started (Boulder) still stops there; any other warp to its own space does nothing.
+    if (to === from && (!r2.cause || space === from)) return false;
     rs.pos = to;
     this.log(text ?? `${this.causeText(cause)}${this.name(id)} warps to space ${to}`, src ? "track" : "power");
     this.emit({ t: "warped", racer: id, from, to, by: cause });

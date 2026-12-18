@@ -65,7 +65,7 @@ Rules the spec left open, decided here (easy to change):
 
 - **Jitters:** any racer power that actually changes something counts: movement, trip, warp, points, turn order, knockout, a main-move modifier that changes the distance, Boulder bumping someone, Referee blocking. Track spaces and any Can't Sit Still movement don't count.
 - **Magnet:** each pull is a real move (passing, arrows and stops trigger), resolved in trigger order. The +1 bonus counts racers on Magnet's space just before the main move.
-- **Boulder:** an arriving racer is placed on the space behind (it stops there). If that is where it started, it didn't move at all. When Boulder itself stops on racers, they're warped to the space behind. Start is exempt.
+- **Boulder:** an arriving racer is placed on the space behind (it stops there). That counts even if it's the space it started from: it moved and stopped there, so a star pays again and a rock trips it again. The same goes for a warp onto Boulder's space from just behind. When Boulder itself stops on racers, they're warped to the space behind. Start is exempt.
 - **Referee:** applies to every forward move, not just main moves. An overshoot is a move of 0 and triggers nothing.
 - **Oracle:** predicts any other racer (not itself), at the start of its first turn. Only a 1st-place finish by that racer ends the race.
 - **Mimic:** re-checks the lead before every event and at turn start; asks its owner when the lead is tied. It copies a leader's borrowed power if it has one (Mystery Box, Echo). No power while it is the sole leader.

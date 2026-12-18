@@ -319,6 +319,17 @@ test("Boulder: arrivals are put just behind; Boulder shoves others back", () => 
   assert.equal(sb2.pos("boulder"), 10);
   assert.equal(sb2.pos("echo"), 9);
 });
+test("Boulder: put back on its starting space still counts as moving and stopping there (a star pays again)", () => {
+  const sb = new Sandbox([{ id: "echo", pos: 13 }, { id: "boulder", pos: 14 }]).dice(1);
+  sb.turn("echo");
+  assert.equal(sb.pos("echo"), 13);
+  assert.equal(sb.score("echo"), 1, "stopped on the star at 13 again");
+  const rock = new Sandbox([{ id: "echo", pos: 8 }, { id: "boulder", pos: 9 }]).dice(1).turn("echo");
+  assert.equal(rock.r("echo").tripped, true, "a rock trips it again");
+  const warp = new Sandbox([{ id: "swirl", pos: 13 }, { id: "boulder", pos: 14 }, { id: "echo", pos: 13 }]);
+  const c = new Ctx(warp.s, []);
+  assert.equal(c.warp("echo", 14), true, "a warp onto Boulder from just behind stops there too");
+});
 test("Swirl: warp a racer to my space", () => {
   const sb = new Sandbox([{ id: "swirl", pos: 3 }, { id: "echo", pos: 12 }]).dice(1).answer("echo");
   sb.turn("swirl");
@@ -459,7 +470,7 @@ test("Boulder + Jitters loop runs once, then stops", () => {
   const sb = new Sandbox([{ id: "echo", pos: 0 }, { id: "boulder", pos: 12 }, { id: "jitters", pos: 11 }, { id: "sludge", pos: 0 }]).dice(4);
   sb.turn("echo");
   assert.equal(sb.pos("jitters"), 11);
-  assert.match(sb.logText(), /can't get onto space 12/);
+  assert.match(sb.logText(), /Jitters moves \+1 \(11 → 12\)\nBoulder's Big Presence: Jitters is bumped back to space 11/);
   assert.equal(sb.s.race!.turn, null, "the turn finished");
 });
 test("Jitters + Tagalong keep moving forward together (not a loop)", () => {
