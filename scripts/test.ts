@@ -974,6 +974,12 @@ test("Rodeo: starts on the Boar (+2); a racer stopping on its space takes it", (
   sb.dice(1).turn("rodeo");
   assert.equal(sb.pos("rodeo"), 4, "no Boar any more");
 });
+test("Rodeo + Zapper: a stung rider rolls a 1 but the Boar still adds 2 (moves 3)", () => {
+  const sb = new Sandbox([{ id: "rodeo", pos: 4 }, { id: "zapper", pos: 5 }]).setup().dice(6);
+  sb.turn("rodeo");
+  assert.match(sb.logText(), /Zapper's Sting: Rodeo's 6 becomes a 1/);
+  assert.equal(sb.pos("rodeo"), 7);
+});
 test("Bluffer: secretly sets the die; a right guess from the player to its right stops it", () => {
   const sb = new Sandbox([{ id: "bluffer", pos: 0 }, { id: "echo", pos: 0 }, { id: "abra", pos: 0 }]).answer("4", "2").turn("bluffer");
   assert.equal(sb.pos("bluffer"), 4);
