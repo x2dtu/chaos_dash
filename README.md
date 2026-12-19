@@ -82,6 +82,7 @@ Rules the spec left open, decided here (easy to change):
 - **Cutter / Prof. Guess:** extra turns are taken in the order earned, then normal order resumes after the player whose turn it was.
 - **Roll-offs:** players tied for the highest roll reroll among themselves until one is highest.
 - **Race 2 first player:** ranking is finishers in order, then racers on the track by position, then knocked-out racers (first knocked out is last). On a tie, the player later in race-1 turn order counts as farther behind.
+- **Last racer on the track:** its main-move prompt (or, if a power skips its move, a separate prompt) offers "🏁 End the race now": it crosses the line and takes the next place (1st if nobody has finished, otherwise 2nd). It's optional and gives up any stars or points it could still earn. Not offered while its own powers could still hurt it: Rocket (a 6), Uphill (a 6) and Shade (while its power is unused and 1st is open). Dawdle loses its +3, since it ends past Corner 2. The AI always takes it.
 - **No racer can still finish:** if two full rounds pass with nobody changing space (e.g. Dash alone on the track, always alone in the lead), the race ends. Hard caps: 250 turns per race, 3000 events per turn.
 - **Race 2 pick:** with 2 racers each, the race 2 racer is forced, so it is picked automatically.
 - **AFK:** a human who doesn't act within 60 seconds gets the AI's choice.

@@ -108,6 +108,8 @@ export interface SmartChoice {
 export function smartChoice(s: MatchState, player: number, rollouts?: number): SmartChoice | null {
   const p = s.pending;
   if (s.phase !== "race" || !p || p.player !== player || !s.seg || !SMART_TAGS.has(p.tag) || p.options.length < 2) return null;
+  // Last racer on the track: always end the race (the heuristic's answer).
+  if (p.options.some((o) => o.id === "finishNow")) return null;
   const heuristic = answerPending(viewFor(s, player));
   const n = rollouts ?? Math.max(8, Math.min(24, Math.floor(120 / p.options.length)));
   // The same fresh dice for every option, so options are compared on equal luck.

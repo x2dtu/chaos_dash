@@ -1061,6 +1061,38 @@ test("Comeback Kid: after its first race it races again as an extra racer; its p
   assert.equal(s.race!.racers.echo.seq, 1);
 });
 
+test("last racer on the track may end the race and take the next place, unless its powers could still hurt it", () => {
+  const second = new Sandbox([{ id: "echo", pos: 4 }, "abra", "hopper"]);
+  second.r("abra").status = "finished";
+  second.r("abra").place = 1;
+  second.s.race!.finishers = ["abra"];
+  second.r("hopper").status = "out";
+  second.answer("finishNow").turn("echo");
+  assert.equal(second.r("echo").place, 2);
+  assert.equal(second.over, true);
+  assert.equal(second.score("echo"), 2);
+  const first = new Sandbox([{ id: "echo", pos: 4 }, "abra"]);
+  first.r("abra").status = "out";
+  first.answer("finishNow").turn("echo");
+  assert.equal(first.r("echo").place, 1, "nobody finished yet: takes 1st");
+  const offered = (id: string, used?: boolean) => {
+    const sb = new Sandbox([{ id, pos: 4 }, "abra"]);
+    sb.r("abra").status = "out";
+    if (used) sb.r(id).mem[id] = "x";
+    sb.dice(1).turn(id);
+    return sb.asked.some((p) => p.options.some((o) => o.id === "finishNow"));
+  };
+  assert.equal(offered("rocket"), false, "Rocket could blow up");
+  assert.equal(offered("uphill"), false, "Uphill could slide back");
+  assert.equal(offered("shade"), false, "Shade would be knocked out reaching 1st");
+  assert.equal(offered("shade", true), true, "Shade with its power used is safe");
+  const dash = new Sandbox([{ id: "dash", pos: 4 }, "abra"]);
+  dash.r("abra").status = "out";
+  dash.answer("finishNow").turn("dash");
+  assert.equal(dash.r("dash").place, 1, "Dash alone skips its move but can still end the race");
+  const two = new Sandbox([{ id: "echo", pos: 4 }, "abra"]).dice(1).turn("echo");
+  assert.ok(!two.asked.some((p) => p.options.some((o) => o.id === "finishNow")), "not while two racers are on the track");
+});
 test("every racer is registered with a unique id", () => {
   assert.equal(ROSTER_IDS.length, 72);
   assert.equal(new Set(ROSTER_IDS).size, 72);

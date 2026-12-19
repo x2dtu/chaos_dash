@@ -18,6 +18,11 @@ export interface PowerHooks {
   mainMoveAlternatives?(c: Ctx, self: RacerId): PendingOption[];
   /** The holder can't roll for its main move: only its mainMoveAlternatives are offered (e.g. Bluffer). */
   replacesRoll?: boolean;
+  /**
+   * True if this power could still knock out or set back its holder when it's the last racer on the track
+   * (e.g. Rocket's 6). Such a racer has to play on: it isn't offered "End the race now".
+   */
+  riskyAlone?(c: Ctx, self: RacerId): boolean;
   /** Carry out an alternative chosen from mainMoveAlternatives. */
   doAlternative?(c: Ctx, self: RacerId, option: string): void;
   /** Rerolls this power grants `roller` per turn. */

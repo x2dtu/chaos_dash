@@ -65,6 +65,8 @@ export function answerPending(v: MatchView): string {
 
   switch (p.tag) {
     case "roll": {
+      // The last racer on the track ends the race and takes its place rather than playing on.
+      if (has("finishNow")) return "finishNow";
       // Bluffer can't roll: its secret die is the main move.
       const bluff = ids.find((id) => id.startsWith("alt:bluffer"));
       if (bluff && !has("roll")) return bluff;
@@ -183,6 +185,8 @@ export function answerPending(v: MatchView): string {
         .sort((a, b) => b.gain - a.gain)[0];
       return best && best.gain > 0 ? best.id : "skip";
     }
+    case "lastRacer":
+      return "finishNow";
     case "pounce":
       return "yes";
     case "prima":

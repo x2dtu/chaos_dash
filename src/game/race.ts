@@ -761,6 +761,16 @@ export function runTurn(c: Ctx) {
         }
       }
       c.drain();
+      // A last racer whose main move is skipped (Dash alone in the lead) can still end the race.
+      if (skipped && c.onTrack(id) && canEndRace(c, id)) {
+        const a = c.ask(rs.owner, {
+          racer: id,
+          tag: "lastRacer",
+          prompt: `${c.name(id)} is the last racer on the track`,
+          options: [endRaceOption(c), { id: "stay", label: "Keep racing" }],
+        });
+        if (a === "finishNow") endRace(c, id);
+      }
       if (!skipped && c.onTrack(id)) mainMove(c, id);
     }
   }
@@ -775,6 +785,18 @@ export function runTurn(c: Ctx) {
   race.turn = null;
 }
 
+/** The last racer on the track may end the race and take the next place, unless its own powers could still hurt it. */
+function canEndRace(c: Ctx, id: RacerId): boolean {
+  return c.order().length === 1 && !c.powersOf(id).some((p) => RACERS[p]?.riskyAlone?.(c, id));
+}
+function endRaceOption(c: Ctx): PendingOption {
+  return { id: "finishNow", label: `🏁 End the race now (take ${ordinal(c.race.finishers.length + 1)})` };
+}
+function endRace(c: Ctx, id: RacerId) {
+  c.log(`🏁 ${c.name(id)} is the last racer on the track and ends the race, crossing the line`, "move");
+  c.finish(id);
+}
+
 function mainMove(c: Ctx, id: RacerId, rollOnly = false) {
   const race = c.race;
   const owner = c.r(id).owner;
@@ -785,12 +807,18 @@ function mainMove(c: Ctx, id: RacerId, rollOnly = false) {
   }
   // A power like Bluffer's replaces the roll entirely (unless the racer must roll, e.g. Waddles while tripped).
   const canRoll = rollOnly || !alts.length || !c.powersOf(id).some((p) => RACERS[p]?.replacesRoll);
+  const lastOne = canEndRace(c, id);
+  const finishNow: PendingOption[] = lastOne ? [endRaceOption(c)] : [];
   const choice = c.ask(owner, {
     racer: id,
     tag: "roll",
     prompt: `${c.name(id)}: your main move`,
-    options: [...(canRoll ? [{ id: "roll", label: "🎲 Roll the die" }] : []), ...alts],
-  }, canRoll);
+    options: [...(canRoll ? [{ id: "roll", label: "🎲 Roll the die" }] : []), ...alts, ...finishNow],
+  }, canRoll || lastOne);
+  if (choice === "finishNow") {
+    endRace(c, id);
+    return;
+  }
   if (choice !== "roll") {
     const [, p, ...rest] = choice.split(":");
     RACERS[p].doAlternative!(c, id, rest.join(":"));

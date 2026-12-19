@@ -7,6 +7,7 @@ export const uphill: RacerDef = {
   beforeRace(c, self) {
     c.addPoints(c.r(self).owner, 4, `${c.poss(self)} Keep Pushing`, { holder: self, power: "uphill" }, "power");
   },
+  riskyAlone: () => true,
   onEvent(c, self, ev) {
     if (ev.t !== "faceFinal" || ev.racer !== self || ev.face !== 6 || !c.race.turn) return;
     const cause = { holder: self, power: "uphill" };

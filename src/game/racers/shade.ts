@@ -5,6 +5,8 @@ export const shade: RacerDef = {
   id: "shade", name: "Shade", emoji: "👤", color: "#424242", strength: 3, stage: 2,
   power: "Stolen Glory",
   text: "The first racer to finish 1st is knocked out instead, and I take its power. If that's me, I'm knocked out. After that, anyone can win, me included.",
+  // Reaching the line while 1st is open and the power is unused knocks Shade out.
+  riskyAlone: (c, self) => !c.mem(self, "shade") && c.race.finishers.length === 0,
   interceptFinish(c, self, racer) {
     const cause = { holder: self, power: "shade" };
     // Once used, the power is spent: 1st place is open to anyone, Shade included.
