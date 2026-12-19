@@ -1,7 +1,7 @@
 import type { RacerDef } from "../defs";
 
 export const razz: RacerDef = {
-  id: "razz", name: "Razz", emoji: "🤡", color: "#ec407a", strength: 3,
+  id: "razz", name: "Razz", emoji: "🤡", color: "#ec407a", strength: 3, stage: 1,
   power: "Ha-Ha!",
   text: "When a racer ends their turn within 1 space of where they started it, I move 2.",
   onEvent(c, self, ev) {

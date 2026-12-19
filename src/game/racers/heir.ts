@@ -1,7 +1,7 @@
 import type { RacerDef } from "../defs";
 
 export const heir: RacerDef = {
-  id: "heir", name: "Heir", emoji: "🍼", color: "#f8bbd0", strength: 3,
+  id: "heir", name: "Heir", emoji: "🍼", color: "#f8bbd0", strength: 3, stage: 2,
   power: "Head Start",
   text: "I start the race on Corner 1.",
   beforeRace(c, self) {

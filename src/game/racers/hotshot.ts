@@ -1,7 +1,7 @@
 import type { RacerDef } from "../defs";
 
 export const hotshot: RacerDef = {
-  id: "hotshot", name: "Hotshot", emoji: "🔥", color: "#ff3d00", strength: 1,
+  id: "hotshot", name: "Hotshot", emoji: "🔥", color: "#ff3d00", strength: 1, stage: 2,
   power: "Redline",
   text: "+1 to my main move for each point my player has. If I start my turn alone in the lead by 4 or more spaces, I'm knocked out.",
   mainMoveModifier: (c, self, roller) => (self === roller ? Math.max(0, c.s.scores[c.r(self).owner]) : 0),

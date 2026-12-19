@@ -1,7 +1,7 @@
 import type { RacerDef } from "../defs";
 
 export const wiggles: RacerDef = {
-  id: "wiggles", name: "Wiggles", emoji: "🐛", color: "#9ccc65", strength: 2,
+  id: "wiggles", name: "Wiggles", emoji: "🐛", color: "#9ccc65", strength: 2, stage: 1,
   power: "Inch Along",
   text: "When another racer rolls a 1 for their main move, they don't move it, and I move 1.",
   onEvent(c, self, ev) {

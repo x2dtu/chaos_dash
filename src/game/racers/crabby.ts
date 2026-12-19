@@ -1,7 +1,7 @@
 import type { RacerDef } from "../defs";
 
 export const crabby: RacerDef = {
-  id: "crabby", name: "Crabby", emoji: "🦀", color: "#e53935", strength: 2,
+  id: "crabby", name: "Crabby", emoji: "🦀", color: "#e53935", strength: 2, stage: 2,
   power: "Wrong Way",
   text: "In last place, my main-move roll is tripled. Anywhere else, my main move goes backwards (not tripled).",
   ownDistance(c, self, dist) {

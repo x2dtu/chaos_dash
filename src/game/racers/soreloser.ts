@@ -1,7 +1,7 @@
 import type { RacerDef } from "../defs";
 
 export const soreloser: RacerDef = {
-  id: "soreloser", name: "Sore Loser", emoji: "😭", color: "#5c6bc0", strength: 4,
+  id: "soreloser", name: "Sore Loser", emoji: "😭", color: "#5c6bc0", strength: 4, stage: 2,
   power: "Not Fair!",
   text: "If every other racer is 5+ spaces ahead of me at the start of my turn, the race is called off and I get 3 points. Nobody else gets 1st or 2nd.",
   turnStart(c, self, current) {

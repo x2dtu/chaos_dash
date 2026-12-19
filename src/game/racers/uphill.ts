@@ -1,7 +1,7 @@
 import type { RacerDef } from "../defs";
 
 export const uphill: RacerDef = {
-  id: "uphill", name: "Uphill", emoji: "🧗", color: "#00897b", strength: 3,
+  id: "uphill", name: "Uphill", emoji: "🧗", color: "#00897b", strength: 3, stage: 1,
   power: "Keep Pushing",
   text: "Before my race, I gain 4 points. If I roll a 6 for my main move, I don't move; I warp to Start and lose 1 point.",
   beforeRace(c, self) {

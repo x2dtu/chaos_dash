@@ -1,7 +1,7 @@
 import type { RacerDef } from "../defs";
 
 export const dash: RacerDef = {
-  id: "dash", name: "Dash", emoji: "⚡", color: "#fdd835", strength: 4,
+  id: "dash", name: "Dash", emoji: "⚡", color: "#fdd835", strength: 4, stage: 1,
   power: "Showboat",
   text: "+2 to my main move. But if I start my turn alone in the lead, I skip my main move.",
   mainMoveModifier: (_c, self, roller) => (roller === self ? 2 : 0),

@@ -1,7 +1,7 @@
 import type { RacerDef } from "../defs";
 
 export const brewster: RacerDef = {
-  id: "brewster", name: "Brewster", emoji: "🧪", color: "#8e44ad", strength: 3,
+  id: "brewster", name: "Brewster", emoji: "🧪", color: "#8e44ad", strength: 3, stage: 1,
   power: "Lucky Brew",
   text: "If my main move roll is a 1 or 2, I may move 4 instead.",
   adjustFace(c, self, face) {

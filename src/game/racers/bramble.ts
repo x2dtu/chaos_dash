@@ -1,7 +1,7 @@
 import type { RacerDef } from "../defs";
 
 export const bramble: RacerDef = {
-  id: "bramble", name: "Old Bramble", emoji: "🌵", color: "#2e7d32", strength: 3,
+  id: "bramble", name: "Old Bramble", emoji: "🌵", color: "#2e7d32", strength: 3, stage: 1,
   power: "Thornpatch",
   text: "A racer that stops on my space trips. When I stop on a racer's space, that racer trips.",
   onEvent(c, self, ev) {

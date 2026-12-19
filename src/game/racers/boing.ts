@@ -1,7 +1,7 @@
 import type { RacerDef } from "../defs";
 
 export const boing: RacerDef = {
-  id: "boing", name: "Boing", emoji: "🦘", color: "#c77b30", strength: 2,
+  id: "boing", name: "Boing", emoji: "🦘", color: "#c77b30", strength: 2, stage: 2,
   power: "Bounce Back",
   text: "If I end my turn exactly 1 space behind any racer, I take another turn.",
   onEvent(c, self, ev) {

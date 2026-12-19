@@ -4,7 +4,7 @@ import { computeHints } from "../src/game/hints";
 import { isRepeatCallout } from "../src/game/pacing";
 import { smartChoice } from "../src/game/smart";
 import { advance, applyAction, createMatch, pointsBreakdown, resumeSegment, runSegment, viewFor } from "../src/game/match";
-import { ROSTER_IDS } from "../src/game/racers";
+import { RACERS, ROSTER_IDS } from "../src/game/racers";
 import { Sandbox } from "../src/game/sandbox";
 import { Ctx } from "../src/game/race";
 import { TRACKS } from "../src/game/tracks";
@@ -1048,6 +1048,8 @@ test("Comeback Kid: after its first race it races again as an extra racer; its p
 test("every racer is registered with a unique id", () => {
   assert.equal(ROSTER_IDS.length, 72);
   assert.equal(new Set(ROSTER_IDS).size, 72);
+  const byStage = (n: number) => ROSTER_IDS.filter((id) => RACERS[id].stage === n).length;
+  assert.deepEqual([byStage(1), byStage(2)], [36, 36], "36 racers from each set");
 });
 
 let failed = 0;

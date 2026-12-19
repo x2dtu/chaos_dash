@@ -2,7 +2,7 @@ import type { RacerDef } from "../defs";
 
 /** Enforced in Ctx.move via blocksOvershoot. */
 export const referee: RacerDef = {
-  id: "referee", name: "Referee", emoji: "🦓", color: "#212121", strength: 2,
+  id: "referee", name: "Referee", emoji: "🦓", color: "#212121", strength: 2, stage: 1,
   power: "By the Book",
   text: "Other racers can only finish by moving the exact number of spaces needed. If they would overshoot, they don't move.",
   blocksOvershoot: (_c, self, mover) => mover !== self,

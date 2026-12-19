@@ -1,7 +1,7 @@
 import type { RacerDef } from "../defs";
 
 export const pep: RacerDef = {
-  id: "pep", name: "Pep", emoji: "🎉", color: "#ff7043", strength: 2,
+  id: "pep", name: "Pep", emoji: "🎉", color: "#ff7043", strength: 2, stage: 1,
   power: "Pep Talk",
   text: "Before my main move, I may make the last-place racer(s) move 2. If I do, I move 1.",
   beforeMainMove(c, self, current) {

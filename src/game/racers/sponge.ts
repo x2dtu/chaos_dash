@@ -6,7 +6,7 @@ import { OUTSIDE_RACE } from "./registry";
 const BEFORE_RACE_ONLY = new Set(["mysterybox", "echo", "standin", "heir", "bestie", "rodeo"]);
 
 export const sponge: RacerDef = {
-  id: "sponge", name: "Sponge", emoji: "🧽", color: "#fdd835", strength: 3,
+  id: "sponge", name: "Sponge", emoji: "🧽", color: "#fdd835", strength: 3, stage: 2,
   power: "Soak It Up",
   text: "If I roll a 1 or 2 for my main move, I gain a random unused racer's power for the rest of the race, before moving. Powers keep stacking.",
   onEvent(c, self, ev) {

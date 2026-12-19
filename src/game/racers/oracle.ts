@@ -1,7 +1,7 @@
 import type { RacerDef } from "../defs";
 
 export const oracle: RacerDef = {
-  id: "oracle", name: "Oracle", emoji: "🔮", color: "#ab47bc", strength: 2,
+  id: "oracle", name: "Oracle", emoji: "🔮", color: "#ab47bc", strength: 2, stage: 1,
   power: "Foresight",
   text: "At the start of my first turn, I predict which racer will win. If that racer finishes 1st, the race ends immediately and I take 2nd.",
   turnStart(c, self, current) {

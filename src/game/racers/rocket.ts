@@ -1,7 +1,7 @@
 import type { RacerDef } from "../defs";
 
 export const rocket: RacerDef = {
-  id: "rocket", name: "Rocket", emoji: "🚀", color: "#e64a19", strength: 1,
+  id: "rocket", name: "Rocket", emoji: "🚀", color: "#e64a19", strength: 1, stage: 2,
   power: "Afterburner",
   text: "+3 to my main move. If I roll a 6 for my main move, I blow up and I'm knocked out.",
   mainMoveModifier: (_c, self, roller) => (self === roller ? 3 : 0),

@@ -1,7 +1,7 @@
 import type { RacerDef } from "../defs";
 
 export const trader: RacerDef = {
-  id: "trader", name: "Trader", emoji: "🤝", color: "#2e7d32", strength: 2,
+  id: "trader", name: "Trader", emoji: "🤝", color: "#2e7d32", strength: 2, stage: 2,
   power: "Deal!",
   text: "When I end my turn within 1 space of another racer, I can trade: their player controls me, my player controls them. Tokens stay put.",
   onEvent(c, self, ev) {

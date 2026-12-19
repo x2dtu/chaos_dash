@@ -1,7 +1,7 @@
 import type { RacerDef } from "../defs";
 
 export const crasher: RacerDef = {
-  id: "crasher", name: "Crasher", emoji: "🥳", color: "#ef6c00", strength: 3,
+  id: "crasher", name: "Crasher", emoji: "🥳", color: "#ef6c00", strength: 3, stage: 1,
   power: "Party Crash",
   text: "Before my main move, I may warp to any space with exactly 2 racers on it.",
   beforeMainMove(c, self, current) {

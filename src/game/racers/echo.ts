@@ -2,7 +2,7 @@ import type { RacerDef } from "../defs";
 import { OUTSIDE_RACE, RACERS } from "./registry";
 
 export const echo: RacerDef = {
-  id: "echo", name: "Echo", emoji: "🔊", color: "#26a69a", strength: 2,
+  id: "echo", name: "Echo", emoji: "🔊", color: "#26a69a", strength: 2, stage: 1,
   power: "Encore",
   text: "Before my race, I may choose a racer that won an earlier race and use their power this race. (Race 1: no power.)",
   beforeRace(c, self) {

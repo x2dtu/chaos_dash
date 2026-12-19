@@ -10,7 +10,7 @@ export function leftOf(c: Ctx, self: string): string | null {
 }
 
 export const mentor: RacerDef = {
-  id: "mentor", name: "Mentor", emoji: "🦉", color: "#8d6e63", strength: 3,
+  id: "mentor", name: "Mentor", emoji: "🦉", color: "#8d6e63", strength: 3, stage: 2,
   power: "Wise Words",
   text: "The racer to my left (next in turn order) gets +2 to its main move. If it finishes 1st, I get 3 points.",
   mainMoveModifier: (c, self, roller) => (roller !== self && leftOf(c, self) === roller ? 2 : 0),

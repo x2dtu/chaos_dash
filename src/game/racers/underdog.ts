@@ -1,7 +1,7 @@
 import type { RacerDef } from "../defs";
 
 export const underdog: RacerDef = {
-  id: "underdog", name: "Underdog", emoji: "🐶", color: "#8d6e63", strength: 2,
+  id: "underdog", name: "Underdog", emoji: "🐶", color: "#8d6e63", strength: 2, stage: 1,
   power: "Never Give Up",
   text: "Before my main move, if I'm alone in last place, I gain 1 point.",
   beforeMainMove(c, self, current) {

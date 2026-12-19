@@ -1,7 +1,7 @@
 import type { RacerDef } from "../defs";
 
 export const cupid: RacerDef = {
-  id: "cupid", name: "Cupid", emoji: "💘", color: "#f06292", strength: 3,
+  id: "cupid", name: "Cupid", emoji: "💘", color: "#f06292", strength: 3, stage: 1,
   power: "Pair Up",
   text: "When any racer stops on a space with exactly one other racer, I move 2.",
   onEvent(c, self, ev) {

@@ -1,7 +1,7 @@
 import type { RacerDef } from "../defs";
 
 export const swapsy: RacerDef = {
-  id: "swapsy", name: "Swapsy", emoji: "🔄", color: "#00acc1", strength: 4,
+  id: "swapsy", name: "Swapsy", emoji: "🔄", color: "#00acc1", strength: 4, stage: 1,
   power: "Switcheroo",
   text: "Instead of rolling for my main move, I may swap spaces with any racer (both warp).",
   mainMoveAlternatives(c, self) {

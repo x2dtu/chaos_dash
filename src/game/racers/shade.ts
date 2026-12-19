@@ -2,7 +2,7 @@ import type { RacerDef } from "../defs";
 import { OUTSIDE_RACE } from "./registry";
 
 export const shade: RacerDef = {
-  id: "shade", name: "Shade", emoji: "👤", color: "#424242", strength: 3,
+  id: "shade", name: "Shade", emoji: "👤", color: "#424242", strength: 3, stage: 2,
   power: "Stolen Glory",
   text: "The first racer to finish 1st is knocked out instead, and I take its power. If that's me, I'm knocked out. After that, anyone can win, me included.",
   interceptFinish(c, self, racer) {

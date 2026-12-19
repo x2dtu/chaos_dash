@@ -1,7 +1,7 @@
 import type { RacerDef } from "../defs";
 
 export const innkeeper: RacerDef = {
-  id: "innkeeper", name: "Innkeeper", emoji: "🏨", color: "#6a1b9a", strength: 4,
+  id: "innkeeper", name: "Innkeeper", emoji: "🏨", color: "#6a1b9a", strength: 4, stage: 2,
   power: "Room Rate",
   text: "When a racer stops on my space, its player pays me 1 point. If they have none, that racer trips.",
   onEvent(c, self, ev) {

@@ -1,7 +1,7 @@
 import type { RacerDef } from "../defs";
 
 export const prima: RacerDef = {
-  id: "prima", name: "Prima", emoji: "👑", color: "#d4a017", strength: 4,
+  id: "prima", name: "Prima", emoji: "👑", color: "#d4a017", strength: 4, stage: 2,
   power: "Spotlight",
   text: "At the start of my turn: if I'm in last place, I swap spaces with the leader. Otherwise I swap with the last-place racer.",
   turnStart(c, self, current) {

@@ -1,7 +1,7 @@
 import type { RacerDef } from "../defs";
 
 export const rival: RacerDef = {
-  id: "rival", name: "Rival", emoji: "😤", color: "#c62828", strength: 4,
+  id: "rival", name: "Rival", emoji: "😤", color: "#c62828", strength: 4, stage: 2,
   power: "Anything You Can Do",
   text: "When another racer rolls for its main move, I roll too. If I match, I move that much, after they move.",
   onEvent(c, self, ev) {

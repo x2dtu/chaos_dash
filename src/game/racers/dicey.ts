@@ -1,7 +1,7 @@
 import type { RacerDef } from "../defs";
 
 export const dicey: RacerDef = {
-  id: "dicey", name: "Dicey", emoji: "🎲", color: "#00796b", strength: 1,
+  id: "dicey", name: "Dicey", emoji: "🎲", color: "#00796b", strength: 1, stage: 2,
   power: "Fistful",
   text: "I roll six dice for my main move and move by any number that came up at least twice (one number, not a sum). No match means no move.",
   mainDice: () => 6,

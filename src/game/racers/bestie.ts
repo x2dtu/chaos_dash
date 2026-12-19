@@ -1,7 +1,7 @@
 import type { RacerDef } from "../defs";
 
 export const bestie: RacerDef = {
-  id: "bestie", name: "Bestie", emoji: "🫶", color: "#ff80ab", strength: 2,
+  id: "bestie", name: "Bestie", emoji: "🫶", color: "#ff80ab", strength: 2, stage: 2,
   power: "BFF",
   text: "Before the race, I pick an opposing racer. When I start my turn within 5 spaces of them, I warp to their space.",
   beforeRace(c, self) {

@@ -1,7 +1,7 @@
 import type { RacerDef } from "../defs";
 
 export const inky: RacerDef = {
-  id: "inky", name: "Inky", emoji: "🦑", color: "#ad1457", strength: 2,
+  id: "inky", name: "Inky", emoji: "🦑", color: "#ad1457", strength: 2, stage: 2,
   power: "All Hands",
   text: "Once per race, at the start of my turn, I can pull every other racer to my space and trip them all. Arriving together doesn't count as stopping together.",
   turnStart(c, self, current) {

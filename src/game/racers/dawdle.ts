@@ -1,7 +1,7 @@
 import type { RacerDef } from "../defs";
 
 export const dawdle: RacerDef = {
-  id: "dawdle", name: "Dawdle", emoji: "🦥", color: "#a1887f", strength: 1,
+  id: "dawdle", name: "Dawdle", emoji: "🦥", color: "#a1887f", strength: 1, stage: 2,
   power: "No Rush",
   text: "−1 to my main move. When the race ends, I get 3 points if I'm not past Corner 2.",
   mainMoveModifier: (_c, self, roller) => (self === roller ? -1 : 0),

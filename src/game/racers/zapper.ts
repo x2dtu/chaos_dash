@@ -1,7 +1,7 @@
 import type { RacerDef } from "../defs";
 
 export const zapper: RacerDef = {
-  id: "zapper", name: "Zapper", emoji: "🪼", color: "#ce93d8", strength: 2,
+  id: "zapper", name: "Zapper", emoji: "🪼", color: "#ce93d8", strength: 2, stage: 2,
   power: "Sting",
   text: "Other racers within 1 space of me roll a 1 on every roll.",
   forceDie: (c, self, roller) => (roller && roller !== self && c.onTrack(roller) && Math.abs(c.r(roller).pos - c.r(self).pos) <= 1 ? 1 : null),

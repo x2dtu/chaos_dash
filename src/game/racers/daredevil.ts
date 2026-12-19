@@ -1,7 +1,7 @@
 import type { RacerDef } from "../defs";
 
 export const daredevil: RacerDef = {
-  id: "daredevil", name: "Daredevil", emoji: "🏍️", color: "#d32f2f", strength: 2,
+  id: "daredevil", name: "Daredevil", emoji: "🏍️", color: "#d32f2f", strength: 2, stage: 2,
   power: "One More!",
   text: "After my main-move roll, I can keep rolling and adding. If a roll isn't higher than the one before it, I don't move at all.",
   extendRoll(c, self, face) {

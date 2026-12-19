@@ -1,7 +1,7 @@
 import type { RacerDef } from "../defs";
 
 export const lou: RacerDef = {
-  id: "lou", name: "Lucky Lou", emoji: "🍀", color: "#43a047", strength: 3,
+  id: "lou", name: "Lucky Lou", emoji: "🍀", color: "#43a047", strength: 3, stage: 1,
   power: "Second Chances",
   text: "While I'm racing, every racer may reroll their main move once per turn. When another racer does, I move 1.",
   rerollGrants: () => 1,

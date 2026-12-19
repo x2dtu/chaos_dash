@@ -3,9 +3,9 @@ import type { RacerDef } from "../defs";
 const TABLE = ["1: move 7", "2: last place warps to you", "3: warp to a racer and trip everyone there", "4: move 4 + another turn", "5: the leader moves back 5", "6: move 6, tripping everyone you pass"];
 
 export const mayhem: RacerDef = {
-  id: "mayhem", name: "Mayhem", emoji: "🌪️", color: "#607d8b", strength: 2,
+  id: "mayhem", name: "Mayhem", emoji: "🌪️", color: "#607d8b", strength: 2, stage: 2,
   power: "Spin the Wheel",
-  text: "My main-move roll picks what happens. 1: I move 7. 2: last place warps to me. 3: I warp to another racer and trip everyone there. 4: I move 4 and take another turn. 5: the leader moves back 5. 6: I move 6 and trip everyone I pass.",
+  text: "My main-move roll picks what happens:\n1: I move 7.\n2: Last place warps to me.\n3: I warp to another racer and trip everyone there.\n4: I move 4 and take another turn.\n5: The leader moves back 5.\n6: I move 6 and trip everyone I pass.",
   onEvent(c, self, ev) {
     const turn = c.race.turn;
     if (!turn) return;

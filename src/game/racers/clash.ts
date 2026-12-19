@@ -20,7 +20,7 @@ function enGarde(c: Ctx, self: string, targets: string[]) {
 }
 
 export const clash: RacerDef = {
-  id: "clash", name: "Sir Clash", emoji: "⚔️", color: "#b0bec5", strength: 3,
+  id: "clash", name: "Sir Clash", emoji: "⚔️", color: "#b0bec5", strength: 3, stage: 1,
   power: "En Garde!",
   text: "When a racer shares my space, I may challenge them. We both roll; the higher roll moves 2. I win ties.",
   // Everyone shares the Start space when the race begins, so Clash may challenge before the first roll.

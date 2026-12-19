@@ -2,7 +2,7 @@ import type { RacerDef } from "../defs";
 import { rollD6 } from "../rng";
 
 export const grumps: RacerDef = {
-  id: "grumps", name: "Grumps", emoji: "😒", color: "#78909c", strength: 4,
+  id: "grumps", name: "Grumps", emoji: "😒", color: "#78909c", strength: 4, stage: 2,
   power: "No Sixes",
   text: "Any 6 rolled by anyone, for anything, is rerolled, and I move 1 each time.",
   afterDie(c, self, roller, face) {

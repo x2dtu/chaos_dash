@@ -3,7 +3,7 @@ import { OUTSIDE_RACE, RACERS } from "./registry";
 import { shuffle } from "../rng";
 
 export const mysterybox: RacerDef = {
-  id: "mysterybox", name: "Mystery Box", emoji: "🎁", color: "#f9a825", strength: 3,
+  id: "mysterybox", name: "Mystery Box", emoji: "🎁", color: "#f9a825", strength: 3, stage: 1,
   power: "Surprise Inside",
   text: "Before my race, draw 3 racers from the unused deck and pick one. I have its power for this race.",
   beforeRace(c, self) {

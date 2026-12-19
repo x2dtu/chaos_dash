@@ -1,7 +1,7 @@
 import type { RacerDef } from "../defs";
 
 export const pounce: RacerDef = {
-  id: "pounce", name: "Pounce", emoji: "🐈", color: "#9e9e9e", strength: 4,
+  id: "pounce", name: "Pounce", emoji: "🐈", color: "#9e9e9e", strength: 4, stage: 2,
   power: "On Your Tail",
   text: "At the start of my turn, I can warp to the space just behind the next racer ahead of me. I still make my main move.",
   turnStart(c, self, current) {

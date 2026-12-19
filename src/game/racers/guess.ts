@@ -1,7 +1,7 @@
 import type { RacerDef } from "../defs";
 
 export const guess: RacerDef = {
-  id: "guess", name: "Prof. Guess", emoji: "🎓", color: "#5e35b1", strength: 2,
+  id: "guess", name: "Prof. Guess", emoji: "🎓", color: "#5e35b1", strength: 2, stage: 1,
   power: "Called It",
   text: "Before my main move, I may predict my roll. If I'm right, I take another turn right after this one.",
   beforeMainMove(c, self, current) {

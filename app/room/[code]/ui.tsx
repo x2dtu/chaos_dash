@@ -66,7 +66,7 @@ export function RacerCard({
           <div className="racer-power">{r.power}</div>
         </div>
       </div>
-      <div className="racer-text">{r.text}</div>
+      <div className="racer-text power-text">{r.text}</div>
       {note && <div className="racer-note">{note}</div>}
     </div>
   );

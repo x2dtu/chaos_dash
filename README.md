@@ -50,7 +50,7 @@ app/room/[code]/Game.tsx   Draft, pick, race board (step-by-step playback), resu
 
 ## Stage 2: adding racers and tracks
 
-- **Racer:** copy any file in `src/game/racers/`, give it a new `id`, name, emoji, color, power text and hooks (see `PowerHooks` in `defs.ts`), then add one import and one array entry in `racers/index.ts`. No engine edits.
+- **Racer:** copy any file in `src/game/racers/`, give it a new `id`, name, emoji, color, power text, `stage` (1 = original set, 2 = Stage 2; internal for now) and hooks (see `PowerHooks` in `defs.ts`), then add one import and one array entry in `racers/index.ts`. No engine edits.
 - **Art (optional):** drop an image in `public/racers/` and set `image: "/racers/<file>"` on the racer. It replaces the emoji on tokens, cards, the scoreboard and callouts; the emoji stays in text and is the fallback if the image fails to load. See `public/racers/README.md`.
 - **On-screen hints (optional):** a racer can add `boardMarks` (icons on spaces, like Boulder's blocked space), `badges` (icons on tokens, like Oracle's pick) and `rollNotes` (lines shown at the roll prompt, like "1: Wiggles cancels your move"). They're read-only and computed on the client (`src/game/hints.ts`). Main-move modifiers are previewed automatically from `mainMoveModifier`.
 - **Whirls (track feature):** a tube between two spaces; list each end with the other end's space, e.g. `3: { whirl: 9 }, 9: { whirl: 3 }`. Stopping on either end warps you to the other (forward from the near end, back from the far end). It's a warp, so it passes no one (Slick, Rambler and Tagalong don't trigger), but it is stopping on the far end. Arriving through a tube doesn't send you straight back. See `tracks/whirlpoolBay.ts`.

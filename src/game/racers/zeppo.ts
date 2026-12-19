@@ -1,7 +1,7 @@
 import type { RacerDef } from "../defs";
 
 export const zeppo: RacerDef = {
-  id: "zeppo", name: "Zeppo", emoji: "🎈", color: "#e53935", strength: 4,
+  id: "zeppo", name: "Zeppo", emoji: "🎈", color: "#e53935", strength: 4, stage: 1,
   power: "Tailwind",
   text: "If I start my turn before Corner 2, +3 to my main move. On or after Corner 2, −1.",
   mainMoveModifier(c, self, roller) {

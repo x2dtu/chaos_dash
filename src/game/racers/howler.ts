@@ -1,7 +1,7 @@
 import type { RacerDef } from "../defs";
 
 export const howler: RacerDef = {
-  id: "howler", name: "Howler", emoji: "🐺", color: "#455a64", strength: 3,
+  id: "howler", name: "Howler", emoji: "🐺", color: "#455a64", strength: 3, stage: 2,
   power: "Full Moon",
   text: "If I roll a 1 or 2 for my main move, I become the Big Bad for the rest of the race: every racer I pass is knocked out. I change before moving, so that move already counts.",
   onEvent(c, self, ev) {

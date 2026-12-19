@@ -1,7 +1,7 @@
 import type { RacerDef } from "../defs";
 
 export const tagalong: RacerDef = {
-  id: "tagalong", name: "Tagalong", emoji: "🎒", color: "#0277bd", strength: 4,
+  id: "tagalong", name: "Tagalong", emoji: "🎒", color: "#0277bd", strength: 4, stage: 1,
   power: "Hitch a Ride",
   text: "When a racer on my space moves, I may move to the space where they end up.",
   onEvent(c, self, ev) {

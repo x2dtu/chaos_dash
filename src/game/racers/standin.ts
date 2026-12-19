@@ -2,7 +2,7 @@ import type { RacerDef } from "../defs";
 import { OUTSIDE_RACE, RACERS } from "./registry";
 
 export const standin: RacerDef = {
-  id: "standin", name: "Stand-In", emoji: "🎭", color: "#7b1fa2", strength: 3,
+  id: "standin", name: "Stand-In", emoji: "🎭", color: "#7b1fa2", strength: 3, stage: 2,
   power: "Method Acting",
   text: "Before the race, I copy the power of another racer in this race (my own player's racers count).",
   beforeRace(c, self) {

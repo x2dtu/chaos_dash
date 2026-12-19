@@ -1,7 +1,7 @@
 import type { RacerDef } from "../defs";
 
 export const squirt: RacerDef = {
-  id: "squirt", name: "Squirt", emoji: "🔫", color: "#29b6f6", strength: 2,
+  id: "squirt", name: "Squirt", emoji: "🔫", color: "#29b6f6", strength: 2, stage: 2,
   power: "Soaker",
   text: "At the end of my turn, I roll a die and trip every racer within that many spaces ahead of me.",
   onEvent(c, self, ev) {

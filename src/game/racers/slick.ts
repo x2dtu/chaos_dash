@@ -1,7 +1,7 @@
 import type { RacerDef } from "../defs";
 
 export const slick: RacerDef = {
-  id: "slick", name: "Slick", emoji: "🛢️", color: "#37474f", strength: 2,
+  id: "slick", name: "Slick", emoji: "🛢️", color: "#37474f", strength: 2, stage: 1,
   power: "Oil Spill",
   text: "Any racer that passes me trips.",
   onEvent(c, self, ev) {

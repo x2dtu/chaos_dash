@@ -1,7 +1,7 @@
 import type { RacerDef } from "../defs";
 
 export const bluffer: RacerDef = {
-  id: "bluffer", name: "Bluffer", emoji: "🃏", color: "#311b92", strength: 1,
+  id: "bluffer", name: "Bluffer", emoji: "🃏", color: "#311b92", strength: 1, stage: 2,
   power: "Poker Face",
   text: "Instead of rolling, I secretly set my die to 1–6. The player to my right guesses; if they're right, I don't move. Setting the die isn't a roll.",
   replacesRoll: true,

@@ -1,7 +1,7 @@
 import type { RacerDef } from "../defs";
 
 export const magnet: RacerDef = {
-  id: "magnet", name: "Magnet", emoji: "🧲", color: "#c62828", strength: 3,
+  id: "magnet", name: "Magnet", emoji: "🧲", color: "#c62828", strength: 3, stage: 1,
   power: "Pull",
   text: "Before my main move, every other racer moves 1 space toward me. Then I get +1 to my main move for each other racer on my space.",
   beforeMainMove(c, self, current) {

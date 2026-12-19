@@ -1,7 +1,7 @@
 import type { RacerDef } from "../defs";
 
 export const naysayer: RacerDef = {
-  id: "naysayer", name: "Naysayer", emoji: "📣", color: "#8d6e63", strength: 1,
+  id: "naysayer", name: "Naysayer", emoji: "📣", color: "#8d6e63", strength: 1, stage: 2,
   power: "Boo!",
   text: "Once per turn, I can make a racer ahead of me reroll its main move.",
   forceReroll(c, self, roller, face) {

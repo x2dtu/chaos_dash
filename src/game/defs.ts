@@ -87,6 +87,8 @@ export interface RacerDef extends PowerHooks {
   text: string;
   /** Rough 1-5 value for AI drafting. */
   strength: number;
+  /** Internal: which set the racer comes from (1 = the original 36, 2 = Stage 2). Not shown in the game yet. */
+  stage: 1 | 2;
 }
 
 export interface TrackFeature {

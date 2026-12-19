@@ -1,7 +1,7 @@
 import type { RacerDef } from "../defs";
 
 export const gremlin: RacerDef = {
-  id: "gremlin", name: "Gremlin", emoji: "👺", color: "#558b2f", strength: 2,
+  id: "gremlin", name: "Gremlin", emoji: "👺", color: "#558b2f", strength: 2, stage: 2,
   power: "Monkey Wrench",
   text: "When another racer rolls a 3 for its main move, it moves backwards by its full amount.",
   mainMoveReverses(c, self, roller) {

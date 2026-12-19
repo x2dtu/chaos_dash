@@ -778,7 +778,7 @@ function PowerCallout({ entry, race }: { entry: LogEntry; race: RaceState }) {
       </div>
       <ScrollBody>
         <div className="callout-text">{text}</div>
-        <div className="callout-rule">{def.text}</div>
+        <div className="callout-rule power-text">{def.text}</div>
       </ScrollBody>
     </div>
   );
@@ -885,17 +885,17 @@ function Lineup({
               </div>
               {[d, ...(r.partner && RACERS[r.partner] ? [RACERS[r.partner]] : [])].map((x) => (
                 <div key={x.id} className="small">
-                  {r.partner && <RacerIcon id={x.id} />} <b>{x.power}:</b> {x.text}
+                  {r.partner && <RacerIcon id={x.id} />} <b>{x.power}:</b> <span className="power-text">{x.text}</span>
                 </div>
               ))}
               {r.extra && RACERS[r.extra] && (
                 <div className="small borrowed">
-                  + <RacerIcon id={r.extra} /> <b>{RACERS[r.extra].power}:</b> {RACERS[r.extra].text}
+                  + <RacerIcon id={r.extra} /> <b>{RACERS[r.extra].power}:</b> <span className="power-text">{RACERS[r.extra].text}</span>
                 </div>
               )}
               {(r.gained ?? []).filter((x) => RACERS[x]).map((x) => (
                 <div key={`gained-${x}`} className="small borrowed">
-                  + <RacerIcon id={x} /> <b>{RACERS[x].power}:</b> {RACERS[x].text}
+                  + <RacerIcon id={x} /> <b>{RACERS[x].power}:</b> <span className="power-text">{RACERS[x].text}</span>
                 </div>
               ))}
               {r.copyOf && RACERS[r.copyOf] && <div className="small borrowed">🪞 copying {racerName(r.copyOf, race.racers[r.copyOf]?.partner)}</div>}
@@ -1038,7 +1038,7 @@ function RaceIntro({ g, slow, onDone }: { g: MatchView; slow: boolean; onDone: (
                 </div>
                 {defs.map((d) => (
                   <div key={d.id} className="intro-power">
-                    <b>{d.power}:</b> {d.text}
+                    <b>{d.power}:</b> <span className="power-text">{d.text}</span>
                   </div>
                 ))}
               </div>

@@ -1,7 +1,7 @@
 import type { RacerDef } from "../defs";
 
 export const boomer: RacerDef = {
-  id: "boomer", name: "Boomer", emoji: "💥", color: "#ff5722", strength: 3,
+  id: "boomer", name: "Boomer", emoji: "💥", color: "#ff5722", strength: 3, stage: 1,
   power: "Overclock",
   text: "After rolling my main move, I may double it. If I do, I trip.",
   ownDistance(c, self, dist) {

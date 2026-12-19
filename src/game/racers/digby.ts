@@ -1,7 +1,7 @@
 import type { RacerDef } from "../defs";
 
 export const digby: RacerDef = {
-  id: "digby", name: "Digby", emoji: "⛏️", color: "#5d4037", strength: 2,
+  id: "digby", name: "Digby", emoji: "⛏️", color: "#5d4037", strength: 2, stage: 2,
   power: "Tunnel Run",
   text: "If no racer is within 1 space of me, I can skip rolling and move 6 instead. This is still my main move.",
   mainMoveAlternatives(c, self) {

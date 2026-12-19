@@ -1,7 +1,7 @@
 import type { RacerDef } from "../defs";
 
 export const boulder: RacerDef = {
-  id: "boulder", name: "Boulder", emoji: "⛰️", color: "#6d4c41", strength: 2,
+  id: "boulder", name: "Boulder", emoji: "⛰️", color: "#6d4c41", strength: 2, stage: 1,
   power: "Big Presence",
   text: "No one else can be on my space (except Start). A racer that would end up there is put on the space just behind me instead.",
   redirectArrival(c, self, _mover, space) {

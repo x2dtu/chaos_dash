@@ -1,7 +1,7 @@
 import type { RacerDef } from "../defs";
 
 export const cutter: RacerDef = {
-  id: "cutter", name: "Cutter", emoji: "✂️", color: "#00838f", strength: 3,
+  id: "cutter", name: "Cutter", emoji: "✂️", color: "#00838f", strength: 3, stage: 1,
   power: "Line Jump",
   text: "When any racer rolls a 1 for their main move, I take the next turn.",
   onEvent(c, self, ev) {

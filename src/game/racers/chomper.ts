@@ -1,7 +1,7 @@
 import type { RacerDef } from "../defs";
 
 export const chomper: RacerDef = {
-  id: "chomper", name: "Chomper", emoji: "🦈", color: "#546e7a", strength: 3,
+  id: "chomper", name: "Chomper", emoji: "🦈", color: "#546e7a", strength: 3, stage: 1,
   power: "Gulp",
   text: "When I stop on a space with exactly one other racer, that racer is knocked out of the race.",
   onEvent(c, self, ev) {

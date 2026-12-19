@@ -1,7 +1,7 @@
 import type { RacerDef } from "../defs";
 
 export const rambler: RacerDef = {
-  id: "rambler", name: "Rambler", emoji: "🐐", color: "#795548", strength: 3,
+  id: "rambler", name: "Rambler", emoji: "🐐", color: "#795548", strength: 3, stage: 1,
   power: "Headbutt",
   text: "When I pass a racer, they move −2.",
   onEvent(c, self, ev) {
