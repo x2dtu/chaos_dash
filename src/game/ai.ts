@@ -193,7 +193,15 @@ export function answerPending(v: MatchView): string {
       const best = ids.map(Number).sort((a, b) => b - a)[0];
       return String(best);
     }
-    case "bestie":
+    case "bestie": {
+      // A BFF I'll keep warping onto: avoid racers whose space hurts on arrival (Boulder puts me behind, maybe on a
+      // rock; Old Bramble trips; Innkeeper charges a point or trips). Prefer strong racers that tend to run ahead.
+      const hazard = ["boulder", "bramble", "innkeeper"];
+      const best = ids
+        .map((id) => ({ id, score: (RACERS[id]?.strength ?? 0) - (hasPower(v, id, hazard) ? 10 : 0) + rand() }))
+        .sort((a, b) => b.score - a.score)[0];
+      return best.id;
+    }
     case "standin": {
       // Long-term picks: the strongest-looking option (Bestie: the opponent racer most likely to run ahead).
       const best = ids.map((id) => ({ id, score: (RACERS[id]?.strength ?? 0) + rand() })).sort((a, b) => b.score - a.score)[0];

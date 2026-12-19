@@ -107,7 +107,7 @@ Rules the spec left open, decided here (easy to change):
 - **Zoomer:** only its main move counts, 1 point however many it passes.
 - **Squirt:** "ahead" means 1 to N spaces in front of it, not its own space.
 - **Stand-In:** can copy any power in the race, including Mimic's (it then copies the leader) and a borrower's borrowed power. The copied power's before-race effect runs right away.
-- **Mayhem:** on 1, 4 and 6 the move is still its main move (modifiers apply). On 2, 3 and 5 there's no main move. On 5, only leaders other than Mayhem move back (no effect if Mayhem leads alone).
+- **Mayhem:** on 1, 4 and 6 the move is still its main move (modifiers apply). On 2, 3 and 5 there's no main move. On 3 it can pick a racer on its own space (no warp; everyone else there trips). On 5, every racer tied for the lead moves back 5, Mayhem included if it leads.
 - **Reversals (Crabby, Gremlin):** the move goes backwards by the full modified distance. Two reversals cancel out. A backwards move passes no one. Crabby triples only a rolled move, and ties for last count as last.
 - **Gremlin:** only a rolled 3 counts, and only when the 3 would be moved (a cancelled move is unaffected).
 - **Every die (Grumps, Zapper):** main rolls, rerolls, Sir Clash duels, Squirt and Rival rolls all count. Roll-offs between players don't. Zapper's forced 1 comes first, so a stung racer never rolls a 6 for Grumps. Grumps' rerolls aren't "rerolls" for Lucky Lou.

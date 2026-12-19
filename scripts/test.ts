@@ -1,5 +1,6 @@
 // Rules unit tests with scripted dice. Run: npm test
 import assert from "node:assert/strict";
+import { answerPending } from "../src/game/ai";
 import { computeHints } from "../src/game/hints";
 import { isRepeatCallout } from "../src/game/pacing";
 import { smartChoice } from "../src/game/smart";
@@ -782,6 +783,14 @@ test("Bestie: picks a BFF; starting within 5 of them warps there", () => {
   sb2.turn("bestie");
   assert.equal(sb2.pos("bestie"), 3, "7 away: no warp");
 });
+test("AI: Bestie doesn't pick a BFF whose space hurts on arrival (Boulder, Old Bramble, Innkeeper)", () => {
+  for (let k = 0; k < 20; k++) {
+    const sb = new Sandbox(["bestie", "boulder", "bramble", "innkeeper", "echo"]);
+    sb.policy = (p) => (p.tag === "bestie" ? answerPending(viewFor(sb.s, p.player)) : undefined);
+    sb.setup();
+    assert.equal(sb.r("bestie").mem.bestie, "echo");
+  }
+});
 test("Hotshot: +1 per point; 4+ alone in the lead at turn start → knocked out", () => {
   const sb = new Sandbox([{ id: "hotshot", pos: 9 }, { id: "echo", pos: 8 }]).dice(2);
   sb.s.scores[0] = 3;
@@ -827,6 +836,13 @@ test("Mayhem: each face does its own thing", () => {
   const five = new Sandbox([{ id: "mayhem", pos: 0 }, { id: "echo", pos: 12 }]).dice(5).turn("mayhem");
   assert.equal(five.pos("echo"), 7, "5: the leader moves back 5");
   assert.equal(five.pos("mayhem"), 0);
+  const ownSpace = new Sandbox([{ id: "mayhem", pos: 4 }, { id: "echo", pos: 4 }, { id: "abra", pos: 9 }]).dice(3).answer("roll", "4").turn("mayhem");
+  assert.equal(ownSpace.pos("mayhem"), 4);
+  assert.ok(ownSpace.r("echo").tripped && !ownSpace.r("abra").tripped, "3: a racer on its own space can be the target");
+  const selfLead = new Sandbox([{ id: "mayhem", pos: 12 }, { id: "echo", pos: 3 }]).dice(5).turn("mayhem");
+  assert.equal(selfLead.pos("mayhem"), 7, "5: leading itself, Mayhem moves back 5");
+  const tied = new Sandbox([{ id: "mayhem", pos: 0 }, { id: "echo", pos: 12 }, { id: "abra", pos: 12 }]).dice(5).turn("mayhem");
+  assert.deepEqual([tied.pos("echo"), tied.pos("abra")], [7, 7], "5: all tied leaders move back");
   const six = new Sandbox([{ id: "mayhem", pos: 0 }, { id: "echo", pos: 2 }]).dice(6).turn("mayhem");
   assert.equal(six.pos("mayhem"), 6);
   assert.equal(six.r("echo").tripped, true, "6: passed racers trip");
